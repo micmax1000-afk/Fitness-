@@ -180,7 +180,7 @@ fun MainActivity.openMoves() {
         fun render() {
             body.removeAllViews()
             hintLabel(body, "Tocca per vedere come si fa. Tieni premuto per preferito. Nelle schede il disegno compare se il nome somiglia.")
-            listRow(body, "✨", "Crea un esercizio con l'AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq o Gemini" else "Con zona, livello e attrezzi: l'AI scrive la scheda e disegna l'omino") { createMoveDialog() }
+            listRow(body, "✨", "Crea un esercizio con l'AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq, Gemini o NVIDIA" else "Con zona, livello e attrezzi: l'AI scrive la scheda e disegna l'omino") { createMoveDialog() }
             listRow(body, "🔍", "Cerca e filtra", if (query.isBlank() && filterLevel < 0 && filterEquip.isBlank()) "Per nome, livello o attrezzo" else "Filtri attivi: tocca per cambiare") {
                 val et = field("Cerca nome o muscolo", query)
                 val levels = arrayOf("Tutti i livelli", "Principiante", "Intermedio", "Avanzato")
@@ -387,7 +387,7 @@ private fun MainActivity.previewCustomMove(m: Move, info: MoveInfo, desc: String
 
 /** Adatta un esercizio già creato con l'AI (più facile, più difficile, senza attrezzi, ecc.). */
 fun MainActivity.adaptMoveWithAI(m: Move) {
-    if (AiKeys.ready(this).isEmpty()) { toast("Serve chiave Groq o Gemini"); return }
+    if (AiKeys.ready(this).isEmpty()) { toast("Serve chiave Groq, Gemini o NVIDIA"); return }
     val opts = arrayOf("Più facile", "Più difficile", "Senza attrezzi", "Versione seduta", "Più corto / meno tempo")
     MaterialAlertDialogBuilder(this).setTitle("Adatta «${m.name}»")
         .setItems(opts) { _, w ->

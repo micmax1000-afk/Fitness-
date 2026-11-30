@@ -33,8 +33,8 @@ fun MainActivity.openRecipes() {
             }
             listRow(body, "🌐", "Salva da un altro sito", "Apri la pagina di una ricetta e tocca «Salva ricetta»") { openRecipeWeb("https://www.google.com/search?q=" + java.net.URLEncoder.encode("ricetta", "UTF-8")) }
             listRow(body, "✏️", "Scrivila tu", "Titolo, ingredienti e passaggi") { editRecipe(null) }
-            listRow(body, "✨", "Crea con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq o Gemini" else "Ricette veloci in base a calorie, obiettivo e preferenze") { createRecipeWithAI() }
-            listRow(body, "📅", "Menu della settimana con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq o Gemini" else "Genera pranzi e cene bilanciati per i tuoi obiettivi") { generateWeeklyMenuAI() }
+            listRow(body, "✨", "Crea con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq, Gemini o NVIDIA" else "Ricette veloci in base a calorie, obiettivo e preferenze") { createRecipeWithAI() }
+            listRow(body, "📅", "Menu della settimana con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq, Gemini o NVIDIA" else "Genera pranzi e cene bilanciati per i tuoi obiettivi") { generateWeeklyMenuAI() }
             if (list.isEmpty()) { emptyState(body, "🍳", "Ancora nessuna ricetta", "Salvale da Giallo Zafferano o da altri siti, oppure scrivile tu (in alto). Quelle di Web Launcher si portano qui dalle impostazioni → «Importa»."); return }
             sectionLabel(body, "LE MIE RICETTE · ${list.size}")
             list.forEach { r ->
@@ -249,7 +249,7 @@ private fun MainActivity.shareList() {
 
 fun MainActivity.createRecipeWithAI() {
     if (AiKeys.ready(this).isEmpty()) {
-        toast("Aggiungi la chiave di Groq o Gemini nelle impostazioni del coach")
+        toast("Aggiungi la chiave di Groq, Gemini o NVIDIA nelle impostazioni del coach")
         return
     }
     val target = Food.targets(this)
@@ -373,7 +373,7 @@ private fun MainActivity.pickMenuSlotFor(r: Recipe) {
 
 fun MainActivity.generateWeeklyMenuAI() {
     if (AiKeys.ready(this).isEmpty()) {
-        toast("Aggiungi la chiave di Groq o Gemini nelle impostazioni del coach")
+        toast("Aggiungi la chiave di Groq, Gemini o NVIDIA nelle impostazioni del coach")
         return
     }
     val target = Food.targets(this)?.kcal ?: 1800
@@ -429,7 +429,7 @@ Niente altro testo."""
 
 fun MainActivity.adaptRecipeWithAI(r: Recipe) {
     if (AiKeys.ready(this).isEmpty()) {
-        toast("Aggiungi la chiave di Groq o Gemini nelle impostazioni del coach")
+        toast("Aggiungi la chiave di Groq, Gemini o NVIDIA nelle impostazioni del coach")
         return
     }
     val opts = arrayOf("Meno calorie", "Più proteine", "Versione più veloce", "Vegetariana", "Più semplice / meno ingredienti")

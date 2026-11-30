@@ -193,6 +193,7 @@ object Coach {
     val PROVIDERS = listOf(
         Provider("groq", "Groq", "https://api.groq.com/openai/v1/chat/completions", "llama-3.3-70b-versatile", "gsk_…", "https://api.groq.com/openai/v1/models"),
         Provider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-2.5-flash", "AIza…", "https://generativelanguage.googleapis.com/v1beta/openai/models"),
+        Provider("nvidia", "NVIDIA", "https://integrate.api.nvidia.com/v1/chat/completions", "nvidia/llama-3.1-70b-instruct", "nvapi-…", "https://integrate.api.nvidia.com/v1/models"),
     )
 
     /** I modelli che il servizio offre con la tua chiave (solo quelli per scrivere: niente voce, immagini, embedding…). */

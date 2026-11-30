@@ -220,7 +220,7 @@ fun MainActivity.openCoach() {
             val last = CoachStore.fitResults(this).lastOrNull()
             listRow(body, "📋", "Test di forma", last?.let { r -> val lv = FitTest.levels(r, bodyInfo); "Ultimo: ${java.time.Instant.ofEpochMilli(r.date).atZone(java.time.ZoneId.systemDefault()).toLocalDate().let { "${it.dayOfMonth}/${it.monthValue}" }} · livello ${Moves.LEVELS[lv["overall"] ?: 0].lowercase()}" + if (System.currentTimeMillis() - r.date > 28 * 86_400_000L) " · è ora di rifarlo" else "" }
                 ?: "5 minuti per capire da dove partire: flessioni, squat e plank") { openFitTest() }
-            listRow(body, "✨", "Programma di 4 settimane con l'AI", if (AiKeys.ready(this).isEmpty()) "Serve la chiave di Groq o Gemini" else "Su misura con età, peso, test di forma, attrezzi e spazio") { aiProgramDialog { render() } }
+            listRow(body, "✨", "Programma di 4 settimane con l'AI", if (AiKeys.ready(this).isEmpty()) "Serve la chiave di Groq, Gemini o NVIDIA" else "Su misura con età, peso, test di forma, attrezzi e spazio") { aiProgramDialog { render() } }
             val optsLine = listOfNotNull(
                 p.equip.orEmpty().takeIf { it.isNotEmpty() }?.joinToString(", ") { MoveInfos.EQUIPMENT[it]?.substringBefore(" (")?.lowercase() ?: it } ?: "corpo libero",
                 MoveInfos.SPACES[p.space.coerceIn(0, 2)].lowercase(),
@@ -233,7 +233,7 @@ fun MainActivity.openCoach() {
             })
             if (bodyInfo.age == null || bodyInfo.bmi == null) hintLabel(body, "Inserisci età, altezza e peso in «Fabbisogno»: il coach adatta il programma anche a questi.")
             sectionLabel(body, "CHIEDI AL COACH")
-            listRow(body, "✨", "Scrivi al coach", if (AiKeys.ready(this).isEmpty()) "Con Gemini o Groq: aggiungi la tua chiave" else "«Ho 15 minuti e mi fanno male le ginocchia…»") { openCoachChat() }
+            listRow(body, "✨", "Scrivi al coach", if (AiKeys.ready(this).isEmpty()) "Con Gemini, Groq o NVIDIA: aggiungi la tua chiave" else "«Ho 15 minuti e mi fanno male le ginocchia…»") { openCoachChat() }
             sectionLabel(body, "LA TUA SETTIMANA")
             week.forEach { d ->
                 val name = d.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ITALIAN).replaceFirstChar { it.uppercase() }
