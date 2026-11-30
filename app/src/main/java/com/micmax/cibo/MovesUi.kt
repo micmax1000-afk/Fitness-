@@ -164,30 +164,97 @@ fun MainActivity.showMove(m: Move) {
     }
 }
 
-/** Tutti gli esercizi con il disegno, divisi per tipo. */
+/** Tutti gli esercizi con il disegno, divisi per tipo. Con ricerca, preferiti e filtri. */
 fun MainActivity.openMoves() {
-    openScreen("Esercizi") { body, _ ->
-        hintLabel(body, "Tocca un esercizio per vedere come si fa. Nelle schede il disegno compare da solo se il nome somiglia a uno di questi.")
-        listRow(body, "✨", "Crea un esercizio con l'AI", if (AiKeys.ready(this).isEmpty()) "Serve la chiave di Groq o Gemini" else "Descrivilo: l'AI scrive la scheda e disegna l'omino") { createMoveDialog() }
-        if (Moves.custom.isNotEmpty()) {
-            sectionLabel(body, "CREATI CON L'AI · ${Moves.custom.size}")
-            Moves.custom.forEach { m -> moveRow(body, m, m.name, "Tocca per vederlo · tieni premuto per toglierlo") { showMove(m) } }
-            // tenendo premuto si toglie
-            (0 until body.childCount).map { body.getChildAt(it) }.takeLast(Moves.custom.size).zip(Moves.custom).forEach { (v, m) ->
-                v.setOnLongClickListener {
-                    MaterialAlertDialogBuilder(this).setTitle("Togliere «${m.name}»?").setPositiveButton("Togli") { _, _ -> CustomMoves.remove(this, m.id); pop(); openMoves() }.setNegativeButton("No", null).show(); true
+    val prefs = getSharedPreferences("allenamento", MODE_PRIVATE)
+    var query = ""
+    var filterLevel = -1   // -1 = tutti
+    var filterEquip = ""   // "" = tutti, "none" = corpo libero, altrimenti id attrezzo
+    openScreen("Esercizi") { body, scr ->
+        fun favorites() = prefs.getStringSet("fav_moves", emptySet()) ?: emptySet()
+        fun toggleFav(id: String) {
+            val s = favorites().toMutableSet()
+            if (id in s) s.remove(id) else s.add(id)
+            prefs.edit().putStringSet("fav_moves", s).apply()
+        }
+        fun render() {
+            body.removeAllViews()
+            hintLabel(body, "Tocca per vedere come si fa. Tieni premuto per preferito. Nelle schede il disegno compare se il nome somiglia.")
+            listRow(body, "✨", "Crea un esercizio con l'AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq o Gemini" else "Con zona, livello e attrezzi: l'AI scrive la scheda e disegna l'omino") { createMoveDialog() }
+            listRow(body, "🔍", "Cerca e filtra", if (query.isBlank() && filterLevel < 0 && filterEquip.isBlank()) "Per nome, livello o attrezzo" else "Filtri attivi: tocca per cambiare") {
+                val et = field("Cerca nome o muscolo", query)
+                val levels = arrayOf("Tutti i livelli", "Principiante", "Intermedio", "Avanzato")
+                val equips = arrayOf("Tutti gli attrezzi", "Solo corpo libero", "Manubri", "Kettlebell", "Elastico", "Sedia", "Sbarra")
+                val equipIds = arrayOf("", "none", "manubri", "kettlebell", "elastico", "sedia", "sbarra")
+                var lv = filterLevel + 1
+                var eq = equipIds.indexOf(filterEquip).coerceAtLeast(0)
+                val box = form(et)
+                box.addView(TextView(this).apply { text = "Livello"; textSize = 13f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, dp(4)) })
+                levels.forEachIndexed { i, t -> box.addView(TextView(this).apply { text = (if (i == lv) "● " else "○ ") + t; textSize = 15f; setPadding(dp(4), dp(6), 0, dp(6)); setOnClickListener { lv = i; (it as TextView).text = "● $t" } }) }
+                box.addView(TextView(this).apply { text = "Attrezzo"; textSize = 13f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, dp(4)) })
+                equips.forEachIndexed { i, t -> box.addView(TextView(this).apply { text = (if (i == eq) "● " else "○ ") + t; textSize = 15f; setPadding(dp(4), dp(6), 0, dp(6)); setOnClickListener { eq = i } }) }
+                MaterialAlertDialogBuilder(this).setTitle("Cerca e filtra").setView(box)
+                    .setPositiveButton("Applica") { _, _ -> query = et.text.toString().trim().lowercase(); filterLevel = lv - 1; filterEquip = equipIds.getOrElse(eq) { "" }; render() }
+                    .setNeutralButton("Azzera") { _, _ -> query = ""; filterLevel = -1; filterEquip = ""; render() }
+                    .setNegativeButton("Annulla", null).show()
+            }
+
+            val all = Moves.ALL + Moves.custom
+            val favs = favorites()
+            val filtered = all.filter { m ->
+                (query.isBlank() || query in m.name.lowercase() || query in m.how.lowercase() || m.keys.any { query in it.lowercase() }) &&
+                (filterLevel < 0 || m.minLevel <= filterLevel + 1 && m.maxLevel >= filterLevel + 1) &&
+                (filterEquip.isBlank() || (filterEquip == "none" && m.equip.isEmpty()) || filterEquip in m.equip)
+            }
+
+            val favList = filtered.filter { it.id in favs }
+            if (favList.isNotEmpty()) {
+                sectionLabel(body, "PREFERITI · ${favList.size}")
+                favList.forEach { m ->
+                    moveRow(body, m, "★ " + m.name, Moves.LEVELS[m.minLevel - 1] + if (m.equip.isNotEmpty()) " · " + m.equip.joinToString() else "") { showMove(m) }
+                }
+                (0 until body.childCount).map { body.getChildAt(it) }.takeLast(favList.size).zip(favList).forEach { (v, m) ->
+                    v.setOnLongClickListener { toggleFav(m.id); render(); true }
                 }
             }
-        }
-        listOf("attrezzi" to "CON GLI ATTREZZI", "balance" to "EQUILIBRIO", "stretch" to "STRETCHING", "mobility" to "MOBILITÀ E RISCALDAMENTO", "legs" to "GAMBE E GLUTEI", "upper" to "PARTE ALTA", "core" to "ADDOMINALI E SCHIENA", "cardio" to "CARDIO").let { groups ->
-            val shown = HashSet<String>()
-            groups.forEach { (tag, label) ->
-                val l = Moves.ALL.filter { (if (tag == "attrezzi") it.equip.isNotEmpty() else tag in it.tags) && it.id !in shown }
+
+            if (Moves.custom.isNotEmpty()) {
+                val custom = Moves.custom.filter { it in filtered }
+                if (custom.isNotEmpty()) {
+                    sectionLabel(body, "CREATI CON L'AI · ${custom.size}")
+                    custom.forEach { m -> moveRow(body, m, m.name, "Tocca · tieni premuto per preferito o togliere") { showMove(m) } }
+                    (0 until body.childCount).map { body.getChildAt(it) }.takeLast(custom.size).zip(custom).forEach { (v, m) ->
+                        v.setOnLongClickListener {
+                            MaterialAlertDialogBuilder(this).setTitle(m.name).setItems(arrayOf(if (m.id in favs) "Togli dai preferiti" else "Aggiungi ai preferiti", "Adatta con AI", "Elimina")) { _, w ->
+                                when (w) {
+                                    0 -> { toggleFav(m.id); render() }
+                                    1 -> adaptMoveWithAI(m)
+                                    2 -> MaterialAlertDialogBuilder(this).setTitle("Togliere «${m.name}»?").setPositiveButton("Togli") { _, _ -> CustomMoves.remove(this, m.id); render() }.setNegativeButton("No", null).show()
+                                }
+                            }.show(); true
+                        }
+                    }
+                }
+            }
+
+            listOf("attrezzi" to "CON GLI ATTREZZI", "balance" to "EQUILIBRIO", "stretch" to "STRETCHING", "mobility" to "MOBILITÀ E RISCALDAMENTO", "legs" to "GAMBE E GLUTEI", "upper" to "PARTE ALTA", "core" to "ADDOMINALI E SCHIENA", "cardio" to "CARDIO").forEach { (tag, label) ->
+                val shown = HashSet<String>()
+                val l = Moves.ALL.filter { (if (tag == "attrezzi") it.equip.isNotEmpty() else tag in it.tags) && it.id !in shown && it in filtered }
                 if (l.isEmpty()) return@forEach
                 sectionLabel(body, label)
-                l.forEach { m -> shown += m.id; moveRow(body, m, m.name, Moves.LEVELS[m.minLevel - 1] + (if (m.maxLevel < 3) " (solo per iniziare)" else if (m.minLevel > 1) " in su" else "") + if (m.perSide) " · per lato" else "") { showMove(m) } }
+                l.forEach { m ->
+                    shown += m.id
+                    val star = if (m.id in favs) "★ " else ""
+                    moveRow(body, m, star + m.name, Moves.LEVELS[m.minLevel - 1] + (if (m.maxLevel < 3) " (solo per iniziare)" else if (m.minLevel > 1) " in su" else "") + if (m.perSide) " · per lato" else "") { showMove(m) }
+                }
+                (0 until body.childCount).map { body.getChildAt(it) }.takeLast(l.size).zip(l).forEach { (v, m) ->
+                    v.setOnLongClickListener { toggleFav(m.id); render(); true }
+                }
             }
+            if (filtered.isEmpty()) hintLabel(body, "Nessun esercizio con questi filtri.")
         }
+        scr.refresh = { render() }
+        render()
     }
 }
 
@@ -280,7 +347,7 @@ fun MainActivity.createMoveDialog(prefill: String = "") {
     if (AiKeys.ready(this).isEmpty()) { aiSettings { }; return }
     val desc = field("Es. «esercizio per le spalle con l'elastico» o «addominali da seduto»", prefill, multiline = true).apply { minLines = 2 }
     MaterialAlertDialogBuilder(this).setTitle("✨ Crea un esercizio").setView(form(desc, TextView(this).apply {
-        text = "L'AI usa solo gli attrezzi che hai segnato nel coach. Prima di salvare vedi il disegno e la scheda."; textSize = 12.5f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0)
+        text = "Descrivi zona, livello, attrezzo e se vuoi senza salti. L'AI usa gli attrezzi che hai nel coach. Prima di salvare vedi disegno e scheda. Puoi anche adattare un esercizio creato tenendo premuto."; textSize = 12.5f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0)
     })).setPositiveButton("Crea") { _, _ ->
         val d = desc.text.toString().trim()
         if (d.length < 3) { toast("Scrivi che esercizio vuoi"); return@setPositiveButton }
@@ -318,3 +385,24 @@ private fun MainActivity.previewCustomMove(m: Move, info: MoveInfo, desc: String
         .setNegativeButton("Annulla", null).show()
 }
 
+/** Adatta un esercizio già creato con l'AI (più facile, più difficile, senza attrezzi, ecc.). */
+fun MainActivity.adaptMoveWithAI(m: Move) {
+    if (AiKeys.ready(this).isEmpty()) { toast("Serve chiave Groq o Gemini"); return }
+    val opts = arrayOf("Più facile", "Più difficile", "Senza attrezzi", "Versione seduta", "Più corto / meno tempo")
+    MaterialAlertDialogBuilder(this).setTitle("Adatta «${m.name}»")
+        .setItems(opts) { _, w ->
+            val wait = MaterialAlertDialogBuilder(this).setTitle("Adatto…").setMessage("L'AI sta riscrivendo l'esercizio.").setCancelable(false).show()
+            io.execute {
+                val prompt = "Adatta questo esercizio: ${m.name}. Come si fa: ${m.how}. Richiesta: ${opts[w]}. Mantieni sicurezza e semplicità. Rispondi nel formato che usi per creare esercizi."
+                val r = CoachAi.ask(this, listOf("user" to Coach.exerciseRequest(prompt, m.equip.toList())), maxTokens = 2000)
+                runOnUiThread {
+                    wait.dismiss()
+                    r.onSuccess { text ->
+                        val parsed = Coach.parseExercise(text, "ai-" + java.util.UUID.randomUUID().toString().take(8))
+                        if (parsed == null) toast("Formato non valido, riprova")
+                        else previewCustomMove(parsed.first, parsed.second, prompt)
+                    }.onFailure { toast(it.message ?: "Errore") }
+                }
+            }
+        }.show()
+}
