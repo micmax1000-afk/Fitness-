@@ -166,7 +166,7 @@ fun MainActivity.showMove(m: Move) {
 
 /** Tutti gli esercizi con il disegno, divisi per tipo. Con ricerca, preferiti e filtri. */
 fun MainActivity.openMoves() {
-    val prefs = getSharedPreferences("allenamento", MODE_PRIVATE)
+    val prefs = getSharedPreferences("allenamento", Context.MODE_PRIVATE)
     var query = ""
     var filterLevel = -1   // -1 = tutti
     var filterEquip = ""   // "" = tutti, "none" = corpo libero, altrimenti id attrezzo
