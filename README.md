@@ -5,7 +5,7 @@ App Android per il cibo, la cucina e la salute: i dati restano sul telefono. L'u
 - **Diario** del cibo (a mano, con codice a barre da Open Food Facts, con foto del pasto stimata dall'AI, o rimettendo un cibo mangiato di recente), calorie e macro del giorno
 - **Acqua** con obiettivo, bicchiere a scelta e promemoria per bere (5 al giorno)
 - **Fabbisogno** di calorie (Mifflin-St Jeor), BMI, obiettivo dell'acqua
-- **Ricette**: scritte a mano, create con l'AI in base alle calorie per i tuoi obiettivi (con alimenti semplici e veloci), o salvate da Giallo Zafferano e da altri siti (la ricetta si legge dalla pagina, formato schema.org), con **modalità cucina** (passo per passo, schermo acceso, lettura a voce)
+- **Ricette**: scritte a mano, create con l'AI (più opzioni, preferenze, allergeni, anteprima e aggiunta al menu o alla spesa), adattate con l'AI, o salvate da Giallo Zafferano e da altri siti; **menu della settimana generato con l'AI** (la ricetta si legge dalla pagina, formato schema.org), con **modalità cucina** (passo per passo, schermo acceso, lettura a voce)
 - **Menu della settimana** e **lista della spesa** (dalle ricette e dal menu; si condivide con altre app o con Web Launcher)
 - **Peso e misure** (peso con BMI, pressione, glicemia, battito, temperatura, saturazione, vita, fianchi) con grafico; il peso alimenta il fabbisogno di calorie
 - **Farmaci** con orari, promemoria, scorte che scendono quando segni la dose

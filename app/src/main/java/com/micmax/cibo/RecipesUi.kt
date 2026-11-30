@@ -33,7 +33,8 @@ fun MainActivity.openRecipes() {
             }
             listRow(body, "🌐", "Salva da un altro sito", "Apri la pagina di una ricetta e tocca «Salva ricetta»") { openRecipeWeb("https://www.google.com/search?q=" + java.net.URLEncoder.encode("ricetta", "UTF-8")) }
             listRow(body, "✏️", "Scrivila tu", "Titolo, ingredienti e passaggi") { editRecipe(null) }
-            listRow(body, "✨", "Crea con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq o Gemini" else "Ricetta veloce in base alle calorie per il tuo obiettivo") { createRecipeWithAI() }
+            listRow(body, "✨", "Crea con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq o Gemini" else "Ricette veloci in base a calorie, obiettivo e preferenze") { createRecipeWithAI() }
+            listRow(body, "📅", "Menu della settimana con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq o Gemini" else "Genera pranzi e cene bilanciati per i tuoi obiettivi") { generateWeeklyMenuAI() }
             if (list.isEmpty()) { emptyState(body, "🍳", "Ancora nessuna ricetta", "Salvale da Giallo Zafferano o da altri siti, oppure scrivile tu (in alto). Quelle di Web Launcher si portano qui dalle impostazioni → «Importa»."); return }
             sectionLabel(body, "LE MIE RICETTE · ${list.size}")
             list.forEach { r ->
@@ -47,11 +48,12 @@ fun MainActivity.openRecipes() {
 }
 
 private fun MainActivity.recipeMenu(r: Recipe) {
-    MaterialAlertDialogBuilder(this).setTitle(r.title).setItems(arrayOf("Apri", "Modifica", "Elimina")) { _, w ->
+    MaterialAlertDialogBuilder(this).setTitle(r.title).setItems(arrayOf("Apri", "Modifica", "✨ Adatta con AI", "Elimina")) { _, w ->
         when (w) {
             0 -> showRecipe(r)
             1 -> editRecipe(r)
-            2 -> MaterialAlertDialogBuilder(this).setTitle("Eliminare «${r.title}»?").setPositiveButton("Elimina") { _, _ -> Recipes.remove(this, r.id); refreshTop() }.setNegativeButton("Annulla", null).show()
+            2 -> adaptRecipeWithAI(r)
+            3 -> MaterialAlertDialogBuilder(this).setTitle("Eliminare «${r.title}»?").setPositiveButton("Elimina") { _, _ -> Recipes.remove(this, r.id); refreshTop() }.setNegativeButton("Annulla", null).show()
         }
     }.show()
 }
@@ -256,48 +258,213 @@ fun MainActivity.createRecipeWithAI() {
         (t.kcal - today.kcal).toInt().coerceAtLeast(200)
     }
     val goalName = Nutrition.GOALS.firstOrNull { it.first == Food.profile(this).goal }?.second ?: "mantenere"
-    val et = field("Calorie desiderate (es. 500)", remaining?.toString() ?: "500", number = true)
-    MaterialAlertDialogBuilder(this).setTitle("Crea ricetta con AI")
-        .setMessage("Ricetta semplice e veloce (max 30 min, ingredienti facili) per il tuo obiettivo ($goalName).")
-        .setView(form(et))
-        .setPositiveButton("Crea") { _, _ ->
-            val kcal = Calc.num(et.text.toString())?.toInt() ?: 500
-            toast("Creo la ricetta…")
+    val avoid = Food.avoid(this).joinToString(", ").ifBlank { "nessuno" }
+
+    val kcalEt = field("Calorie per porzione", remaining?.toString() ?: "500", number = true)
+    val prefs = arrayOf("Veloce (max 25 min)", "Poco sporco / pochi piatti", "Vegetariano", "Più proteine", "Budget basso")
+    val checked = BooleanArray(prefs.size) { false }
+    val box = form(kcalEt)
+    box.addView(TextView(this).apply { text = "Preferenze (facoltative)"; textSize = 13f; setTextColor(col(R.color.muted)); setPadding(0, dp(12), 0, dp(4)) })
+    prefs.forEachIndexed { i, label ->
+        box.addView(CheckBox(this).apply { text = label; isChecked = checked[i]; setOnCheckedChangeListener { _, on -> checked[i] = on } })
+    }
+    box.addView(TextView(this).apply { text = "Allergeni da evitare: $avoid"; textSize = 12f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0) })
+
+    MaterialAlertDialogBuilder(this).setTitle("Crea ricette con AI")
+        .setMessage("Genero 2-3 ricette semplici e veloci per il tuo obiettivo ($goalName).")
+        .setView(box)
+        .setPositiveButton("Genera") { _, _ ->
+            val kcal = Calc.num(kcalEt.text.toString())?.toInt() ?: 500
+            val selected = prefs.filterIndexed { i, _ -> checked[i] }
+            toast("Creo le ricette…")
             io.execute {
-                val res = runCatching { generateRecipeAI(kcal, goalName) }
+                val res = runCatching { generateRecipeOptionsAI(kcal, goalName, selected, avoid) }
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
-                    val r = res.getOrNull()
-                    if (r == null) toast("Errore: ${res.exceptionOrNull()?.message?.take(60) ?: "non riuscita"}")
+                    val options = res.getOrNull()
+                    if (options.isNullOrEmpty()) toast("Errore: ${res.exceptionOrNull()?.message?.take(60) ?: "non riuscita"}")
+                    else showRecipeOptions(options, kcal)
+                }
+            }
+        }.setNegativeButton("Annulla", null).show()
+}
+
+private fun MainActivity.generateRecipeOptionsAI(kcal: Int, goal: String, prefs: List<String>, avoid: String): List<Recipe> {
+    val prefText = if (prefs.isEmpty()) "nessuna preferenza speciale" else prefs.joinToString(", ")
+    val system = """Sei un nutrizionista italiano. Crea 3 ricette diverse, semplici e veloci (massimo 30 minuti, meglio se sotto i 25), con alimenti facili da trovare e cucinare (uova, pasta, riso, verdure di stagione, pollo, tonno in scatola, legumi, yogurt, formaggio, pane, ecc.).
+Obiettivo: $goal. Circa $kcal calorie per porzione.
+Preferenze: $prefText.
+Evita questi allergeni/ingredienti: $avoid.
+Per ogni ricetta indica anche una stima di proteine, carboidrati e grassi in grammi per porzione.
+Rispondi SOLO con un array JSON valido di 3 oggetti, niente altro testo:
+[{"titolo":"Nome","porzioni":"2","tempo":"20 min","kcal":$kcal,"protein":25,"carbs":40,"fat":15,"ingredienti":["200 g pasta","2 uova"],"passaggi":["Cuoci la pasta","Prepara il condimento"]}]"""
+    val history = listOf("user" to system)
+    val text = CoachAi.ask(this, history, maxTokens = 1400).getOrThrow()
+    val arrText = Regex("""\[[\s\S]*\]""").find(text)?.value ?: error("formato non valido")
+    val arr = org.json.JSONArray(arrText)
+    return (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val ings = o.optJSONArray("ingredienti")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+        val steps = o.optJSONArray("passaggi")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+        val extra = buildString {
+            val k = o.optInt("kcal", kcal)
+            val p = o.optInt("protein", 0)
+            val c = o.optInt("carbs", 0)
+            val f = o.optInt("fat", 0)
+            if (k > 0 || p > 0) append("Stima: $k kcal · P $p g · C $c g · G $f g")
+        }
+        Recipes.new(
+            o.optString("titolo", "Ricetta AI").trim(),
+            o.optString("porzioni", "2"),
+            o.optString("tempo", "25 min"),
+            if (extra.isNotBlank()) listOf(extra) + ings else ings,
+            steps
+        )
+    }
+}
+
+private fun MainActivity.showRecipeOptions(options: List<Recipe>, kcal: Int) {
+    val titles = options.map { "${it.title} · ${it.time}" }.toTypedArray()
+    MaterialAlertDialogBuilder(this).setTitle("Scegli una ricetta")
+        .setItems(titles) { _, w ->
+            val r = options[w]
+            Recipes.add(this, r)
+            toast("✓ Salvata: ${r.title}")
+            afterRecipeSaved(r)
+            showRecipe(r)
+            refreshTop()
+        }
+        .setNegativeButton("Annulla", null)
+        .show()
+}
+
+private fun MainActivity.afterRecipeSaved(r: Recipe) {
+    MaterialAlertDialogBuilder(this).setTitle("Ricetta salvata")
+        .setMessage("Vuoi fare altro con «${r.title}»?")
+        .setItems(arrayOf("Aggiungi al menu della settimana", "Aggiungi ingredienti alla spesa", "Niente, grazie")) { _, w ->
+            when (w) {
+                0 -> pickMenuSlotFor(r)
+                1 -> {
+                    val n = Plan.addToShopping(this, r.ingredients.filter { !it.startsWith("Stima:") })
+                    toast("🛒 Aggiunte $n voci alla spesa")
+                }
+            }
+        }.show()
+}
+
+private fun MainActivity.pickMenuSlotFor(r: Recipe) {
+    val slots = mutableListOf<Pair<Int, String>>()
+    val labels = mutableListOf<String>()
+    Plan.DAYS.forEachIndexed { d, day ->
+        Plan.MENU_MEALS.forEach { (mk, ml) ->
+            slots += d to mk
+            labels += "$day · $ml"
+        }
+    }
+    MaterialAlertDialogBuilder(this).setTitle("Dove metterla nel menu?")
+        .setItems(labels.toTypedArray()) { _, w ->
+            val (d, mk) = slots[w]
+            val m = Plan.menu(this).toMutableMap()
+            m[Plan.menuKey(d, mk)] = r.id
+            Plan.saveMenu(this, m)
+            toast("✓ Aggiunta al menu")
+        }.show()
+}
+
+fun MainActivity.generateWeeklyMenuAI() {
+    if (AiKeys.ready(this).isEmpty()) {
+        toast("Aggiungi la chiave di Groq o Gemini nelle impostazioni del coach")
+        return
+    }
+    val target = Food.targets(this)?.kcal ?: 1800
+    val goalName = Nutrition.GOALS.firstOrNull { it.first == Food.profile(this).goal }?.second ?: "mantenere"
+    MaterialAlertDialogBuilder(this).setTitle("Menu della settimana con AI")
+        .setMessage("Genero 14 pasti (pranzo + cena per 7 giorni) semplici, variati e circa ${target / 2} kcal a pasto per l'obiettivo «$goalName». Le ricette vengono salvate e messe nel menu.")
+        .setPositiveButton("Genera") { _, _ ->
+            toast("Creo il menu… può richiedere un po'")
+            io.execute {
+                val res = runCatching { generateWeeklyAI(target, goalName) }
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    val count = res.getOrNull()
+                    if (count == null) toast("Errore: ${res.exceptionOrNull()?.message?.take(60) ?: "non riuscito"}")
                     else {
-                        Recipes.add(this, r)
-                        toast("✓ Ricetta creata: ${r.title}")
-                        showRecipe(r)
-                        refreshTop()
+                        toast("✓ Menu creato con $count ricette")
+                        openMenu()
                     }
                 }
             }
         }.setNegativeButton("Annulla", null).show()
 }
 
-private fun MainActivity.generateRecipeAI(kcal: Int, goal: String): Recipe {
-    val system = """Sei un nutrizionista. Crea UNA ricetta italiana semplice, veloce (massimo 30 minuti) e con alimenti facili da trovare e cucinare (uova, pasta, riso, verdure di stagione, pollo, tonno in scatola, legumi, ecc.).
-Adatta all'obiettivo: $goal. Circa $kcal calorie per porzione.
-Rispondi SOLO con JSON valido:
-{"titolo": "Nome ricetta", "porzioni": "2", "tempo": "25 min", "ingredienti": ["200 g pasta", "2 uova"], "passaggi": ["Cuoci la pasta", "Prepara il condimento"]}
+private fun MainActivity.generateWeeklyAI(dailyKcal: Int, goal: String): Int {
+    val mealKcal = (dailyKcal / 2).coerceIn(350, 900)
+    val system = """Sei un nutrizionista. Crea un menu di 7 giorni (pranzo e cena) con ricette italiane semplici e veloci (max 30 min, ingredienti facili).
+Obiettivo: $goal. Ogni pasto circa $mealKcal kcal. Varia proteine, verdure e carboidrati. Evita ripetizioni.
+Rispondi SOLO con un array JSON di 14 oggetti in ordine: Lun pranzo, Lun cena, Mar pranzo, ... Dom cena.
+Ogni oggetto: {"giorno":"Lunedì","pasto":"pranzo","titolo":"Nome","porzioni":"2","tempo":"25 min","ingredienti":["..."],"passaggi":["..."]}
 Niente altro testo."""
-    // CoachAi.ask uses the coach system prompt; for recipes we call the low-level directly if needed, but for simplicity reuse ask with a user message that includes the instructions.
-    val history = listOf("user" to system)
-    val text = CoachAi.ask(this, history, maxTokens = 700).getOrThrow()
+    val text = CoachAi.ask(this, listOf("user" to system), maxTokens = 2200).getOrThrow()
+    val arrText = Regex("""\[[\s\S]*\]""").find(text)?.value ?: error("formato non valido")
+    val arr = org.json.JSONArray(arrText)
+    val menu = Plan.menu(this).toMutableMap()
+    var saved = 0
+    for (i in 0 until arr.length()) {
+        val o = arr.optJSONObject(i) ?: continue
+        val ings = o.optJSONArray("ingredienti")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+        val steps = o.optJSONArray("passaggi")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+        val r = Recipes.new(o.optString("titolo", "Pasto AI"), o.optString("porzioni", "2"), o.optString("tempo", "30 min"), ings, steps)
+        Recipes.add(this, r)
+        val dayName = o.optString("giorno", "")
+        val meal = o.optString("pasto", "pranzo").lowercase()
+        val d = Plan.DAYS.indexOfFirst { it.equals(dayName, true) }
+        if (d >= 0 && meal in listOf("pranzo", "cena")) {
+            menu[Plan.menuKey(d, meal)] = r.id
+            saved++
+        }
+    }
+    Plan.saveMenu(this, menu)
+    return saved
+}
+
+fun MainActivity.adaptRecipeWithAI(r: Recipe) {
+    if (AiKeys.ready(this).isEmpty()) {
+        toast("Aggiungi la chiave di Groq o Gemini nelle impostazioni del coach")
+        return
+    }
+    val opts = arrayOf("Meno calorie", "Più proteine", "Versione più veloce", "Vegetariana", "Più semplice / meno ingredienti")
+    MaterialAlertDialogBuilder(this).setTitle("Adatta «${r.title}»")
+        .setItems(opts) { _, w ->
+            toast("Adatto la ricetta…")
+            io.execute {
+                val res = runCatching { adaptRecipeAI(r, opts[w]) }
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    val nr = res.getOrNull()
+                    if (nr == null) toast("Errore: ${res.exceptionOrNull()?.message?.take(60) ?: "non riuscita"}")
+                    else {
+                        Recipes.add(this, nr)
+                        toast("✓ Nuova versione salvata")
+                        showRecipe(nr)
+                        refreshTop()
+                    }
+                }
+            }
+        }.show()
+}
+
+private fun MainActivity.adaptRecipeAI(r: Recipe, change: String): Recipe {
+    val system = """Adatta questa ricetta italiana: ${r.title}.
+Ingredienti: ${r.ingredients.joinToString("; ")}
+Passaggi: ${r.steps.joinToString("; ")}
+Richiesta: $change.
+Mantieni la ricetta semplice, veloce e con ingredienti facili.
+Rispondi SOLO con JSON:
+{"titolo":"Nome (adattata)","porzioni":"${r.servings}","tempo":"${r.time}","ingredienti":["..."],"passaggi":["..."]}"""
+    val text = CoachAi.ask(this, listOf("user" to system), maxTokens = 800).getOrThrow()
     val json = Regex("""\{[\s\S]*\}""").find(text)?.value ?: error("formato non valido")
     val o = org.json.JSONObject(json)
     val ings = o.optJSONArray("ingredienti")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
     val steps = o.optJSONArray("passaggi")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
-    return Recipes.new(
-        o.optString("titolo", "Ricetta AI").trim(),
-        o.optString("porzioni", "2"),
-        o.optString("tempo", "30 min"),
-        ings,
-        steps
-    )
+    return Recipes.new(o.optString("titolo", r.title + " (AI)"), o.optString("porzioni", r.servings), o.optString("tempo", r.time), ings, steps)
 }
