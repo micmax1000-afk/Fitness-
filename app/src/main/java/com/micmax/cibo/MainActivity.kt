@@ -52,6 +52,25 @@ class MainActivity : AppCompatActivity() {
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) fileCb?.invoke(u) }
     fun pickFile(cb: (Uri) -> Unit) { fileCb = cb; runCatching { openFile.launch(arrayOf("application/json", "text/plain", "*/*")) }.onFailure { toast("Non riesco ad aprire i file") } }
 
+    // ---------- fotocamera per AI pasto ----------
+    private var photoCb: ((File) -> Unit)? = null
+    private var photoFile: File? = null
+    private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        if (success) photoFile?.let { photoCb?.invoke(it) } else toast("Foto non scattata")
+    }
+    fun takeMealPhoto(cb: (File) -> Unit) {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 42)
+            toast("Permesso fotocamera necessario per scansionare il pasto")
+            return
+        }
+        photoCb = cb
+        val dir = File(cacheDir, "photos").apply { mkdirs() }
+        photoFile = File(dir, "meal_${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", photoFile!!)
+        takePicture.launch(uri)
+    }
+
     fun shareFile(name: String, mime: String, text: String, chooserTitle: String, pkg: String? = null) {
         runCatching {
             val dir = File(cacheDir, "share").apply { mkdirs() }
@@ -277,10 +296,11 @@ class MainActivity : AppCompatActivity() {
 
     fun addMealMenu() {
         MaterialAlertDialogBuilder(this).setTitle("Aggiungi al diario")
-            .setItems(arrayOf("🔍 Scansiona un prodotto", "✏️ A mano", "🕘 Mangiati di recente")) { _, w ->
+            .setItems(arrayOf("📸 Foto del pasto con AI", "🔍 Scansiona un prodotto", "✏️ A mano", "🕘 Mangiati di recente")) { _, w ->
                 when (w) {
-                    0 -> scanFoodBarcode()
-                    1 -> addFoodDialog(null)
+                    0 -> scanMealWithAI()
+                    1 -> scanFoodBarcode()
+                    2 -> addFoodDialog(null)
                     else -> {
                         val r = Food.recents(Food.load(this), 12)
                         if (r.isEmpty()) toast("Ancora niente di recente")

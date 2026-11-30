@@ -277,3 +277,78 @@ fun MainActivity.openCalculator() {
         render()
     }
 }
+
+// ======================= Scansione pasto con AI =======================
+
+fun MainActivity.scanMealWithAI() {
+    if (AiKeys.ready(this).none { it.id == "gemini" }) {
+        toast("Per la foto del pasto serve la chiave di Google Gemini (nelle impostazioni del coach)")
+        return
+    }
+    takeMealPhoto { file ->
+        toast("Analizzo il pasto…")
+        io.execute {
+            val result = runCatching { analyzeMealPhoto(file) }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                val est = result.getOrNull()
+                if (est == null) {
+                    toast("Non riesco a stimare: ${result.exceptionOrNull()?.message?.take(80) ?: "errore"}")
+                } else {
+                    MaterialAlertDialogBuilder(this).setTitle("Stima AI")
+                        .setMessage("${est.name}\n\n${est.kcal.toInt()} kcal · P ${est.protein.toInt()} g · C ${est.carbs.toInt()} g · G ${est.fat.toInt()} g\n\nVuoi aggiungere al diario?")
+                        .setPositiveButton("Aggiungi") { _, _ ->
+                            Food.add(this, FoodEntry(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), Food.mealNow(), est.name, est.kcal, est.protein, est.carbs, est.fat))
+                            toast("🍽 Aggiunto"); refreshTop()
+                        }
+                        .setNegativeButton("Modifica") { _, _ ->
+                            addFoodDialog(FoodEntry("", 0, "", est.name, est.kcal, est.protein, est.carbs, est.fat))
+                        }
+                        .setNeutralButton("Annulla", null).show()
+                }
+            }
+        }
+    }
+}
+
+private data class MealEstimate(val name: String, val kcal: Double, val protein: Double, val carbs: Double, val fat: Double)
+
+private fun MainActivity.analyzeMealPhoto(file: java.io.File): MealEstimate {
+    val bytes = file.readBytes()
+    val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+    val gemini = Coach.PROVIDERS.first { it.id == "gemini" }
+    val key = AiKeys.key(this, "gemini")
+    val model = AiKeys.model(this, gemini)
+    val prompt = """Stima le calorie e i macronutrienti di questo pasto dalla foto. Rispondi SOLO con un oggetto JSON valido, senza altro testo:
+{"nome": "breve descrizione del piatto", "kcal": 450, "protein": 25, "carbs": 40, "fat": 15}
+Usa numeri realistici. Se non riconosci cibo, metti kcal 0 e nome "Non riconosciuto"."""
+    val body = org.json.JSONObject().apply {
+        put("model", model)
+        put("temperature", 0.3)
+        put("max_tokens", 300)
+        put("messages", org.json.JSONArray().apply {
+            put(org.json.JSONObject().put("role", "user").put("content", org.json.JSONArray().apply {
+                put(org.json.JSONObject().put("type", "text").put("text", prompt))
+                put(org.json.JSONObject().put("type", "image_url").put("image_url", org.json.JSONObject().put("url", "data:image/jpeg;base64,$b64")))
+            }))
+        })
+    }.toString()
+    val conn = java.net.URL(gemini.url).openConnection() as java.net.HttpURLConnection
+    conn.requestMethod = "POST"; conn.connectTimeout = 20000; conn.readTimeout = 45000; conn.doOutput = true
+    conn.setRequestProperty("Content-Type", "application/json")
+    conn.setRequestProperty("Authorization", "Bearer $key")
+    conn.outputStream.use { it.write(body.toByteArray()) }
+    val code = conn.responseCode
+    val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }
+    if (code !in 200..299) error(Coach.errorText(code, resp))
+    val text = Coach.replyText(resp.orEmpty()) ?: error("risposta vuota")
+    val json = Regex("""\{[\s\S]*\}""").find(text)?.value ?: error("formato non valido")
+    val o = org.json.JSONObject(json)
+    return MealEstimate(
+        o.optString("nome", "Pasto").trim().ifBlank { "Pasto" },
+        o.optDouble("kcal", 0.0),
+        o.optDouble("protein", 0.0),
+        o.optDouble("carbs", 0.0),
+        o.optDouble("fat", 0.0)
+    )
+}
