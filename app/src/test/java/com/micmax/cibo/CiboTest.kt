@@ -361,7 +361,7 @@ class TrainingTest {
     }
 
     @Test fun aiExercises() {
-        assertEquals(listOf("gemini", "groq"), Coach.PROVIDERS.map { it.id }.sorted())
+        assertEquals(listOf("gemini", "groq", "nvidia"), Coach.PROVIDERS.map { it.id }.sorted())
         val models = Coach.parseModels("""{"data":[{"id":"llama-3.3-70b-versatile"},{"id":"whisper-large-v3"},{"id":"models/gemini-2.5-flash"},{"id":"text-embedding-004"}]}""")
         assertEquals(listOf("gemini-2.5-flash", "llama-3.3-70b-versatile"), models)
         assertTrue(Coach.parseModels("non json").isEmpty())
