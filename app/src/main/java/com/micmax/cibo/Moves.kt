@@ -140,14 +140,37 @@ object Moves {
         return o
     }
 
+    /** Fotogramma in cui mani o piedi si sono spostati di più dalla posa iniziale: la miniatura ferma mostra il gesto. */
+    fun previewT(m: Move): Float {
+        val n = m.frames.size
+        if (n < 2) return 0f
+        val a = figure(m, 0f)
+        var bestT = 0f
+        var best = 0f
+        val samples = n * 4
+        for (s in 1 until samples) {
+            val t = s * n / samples.toFloat()
+            val b = figure(m, t)
+            var d = 0f
+            for (p in intArrayOf(R_HAND, L_HAND, R_FOOT, L_FOOT)) {
+                val dx = a[p * 2] - b[p * 2]
+                val dy = a[p * 2 + 1] - b[p * 2 + 1]
+                d += dx * dx + dy * dy
+            }
+            if (d > best) { best = d; bestT = t }
+        }
+        return bestT
+    }
+
     // ---------- gli attrezzi e l'ambiente disegnati ----------
 
     /** Un pezzo di disegno: linea, cerchio pieno, rettangolo pieno o curva (da a1 a a2 passando vicino a c). */
+    enum class Ink { WALL, GEAR, BAND, LIGHT }
     sealed class Shape {
-        data class Line(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val w: Float) : Shape()
-        data class Dot(val x: Float, val y: Float, val r: Float) : Shape()
+        data class Line(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val w: Float, val ink: Ink = Ink.GEAR) : Shape()
+        data class Dot(val x: Float, val y: Float, val r: Float, val ink: Ink = Ink.GEAR) : Shape()
         data class Box(val l: Float, val t: Float, val r: Float, val b: Float) : Shape()
-        data class Curve(val x1: Float, val y1: Float, val cx: Float, val cy: Float, val x2: Float, val y2: Float, val w: Float) : Shape()
+        data class Curve(val x1: Float, val y1: Float, val cx: Float, val cy: Float, val x2: Float, val y2: Float, val w: Float, val ink: Ink = Ink.GEAR) : Shape()
     }
 
     /** Muro, gradino, sedia, manubri, kettlebell, elastico, corda, sbarra per la posa [o] (punti di [figure]) al tempo [t]. */
@@ -160,8 +183,8 @@ object Moves {
         fun dumbbell(i: Int, e: Int) {   // il manubrio è perpendicolare all'avambraccio
             val dx = x(i) - x(e); val dy = y(i) - y(e); val l = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.01f)
             val px = -dy / l * 4.5f * k; val py = dx / l * 4.5f * k
-            out += Shape.Line(x(i) - px, y(i) - py, x(i) + px, y(i) + py, 2.2f * k)
-            out += Shape.Dot(x(i) - px, y(i) - py, 2.4f * k); out += Shape.Dot(x(i) + px, y(i) + py, 2.4f * k)
+            out += Shape.Line(x(i) - px, y(i) - py, x(i) + px, y(i) + py, 1.5f * k)
+            out += Shape.Dot(x(i) - px, y(i) - py, 3.1f * k); out += Shape.Dot(x(i) + px, y(i) + py, 3.1f * k)
         }
         when (m.prop) {
             Prop.WALL_FRONT -> { val wx = maxOf(f0[R_HAND * 2], f0[L_HAND * 2]) + 3f * k; out += Shape.Box(wx, 8f, wx + 4f, FLOOR + 2f) }
@@ -171,19 +194,33 @@ object Moves {
                 out += Shape.Box(hx - 14f * k, hy, hx + 2f * k, hy + 3f * k); out += Shape.Box(hx - 14f * k, hy, hx - 11f * k, FLOOR + 3f)
                 out += Shape.Box(hx - 1f * k, hy, hx + 2f * k, FLOOR + 3f); out += Shape.Box(hx - 14f * k, hy - 22f * k, hx - 11f * k, hy) }
             Prop.DUMBBELLS -> { dumbbell(L_HAND, L_ELB); dumbbell(R_HAND, R_ELB) }
-            Prop.KETTLEBELL -> { val hx = (x(R_HAND) + x(L_HAND)) / 2; val hy = (y(R_HAND) + y(L_HAND)) / 2; out += Shape.Dot(hx, hy + 4.5f * k, 4.5f * k) }
+            Prop.KETTLEBELL -> {
+                val hx = (x(R_HAND) + x(L_HAND)) / 2; val hy = (y(R_HAND) + y(L_HAND)) / 2
+                out += Shape.Dot(hx, hy + 5.2f * k, 4.4f * k)
+                out += Shape.Curve(hx - 3.4f * k, hy + 1.6f * k, hx, hy - 4.8f * k, hx + 3.4f * k, hy + 1.6f * k, 1.35f * k)
+            }
             Prop.BAND_FRONT -> { val ax = (f0[R_HAND * 2] + 0f).coerceAtLeast(x(R_HAND)) + 12f * k; val ay = f0[R_HAND * 2 + 1]
-                out += Shape.Line(x(R_HAND), y(R_HAND), ax, ay, 1.6f * k); out += Shape.Box(ax, ay - 3f * k, ax + 2.5f * k, ay + 3f * k) }
-            Prop.BAND_HANDS -> out += Shape.Line(x(L_HAND), y(L_HAND), x(R_HAND), y(R_HAND), 1.6f * k)
-            Prop.BAND_FEET -> { out += Shape.Line(x(R_FOOT), y(R_FOOT), x(R_HAND), y(R_HAND), 1.4f * k); out += Shape.Line(x(L_FOOT), y(L_FOOT), x(L_HAND), y(L_HAND), 1.4f * k) }
-            Prop.BAND_KNEES -> out += Shape.Line(x(L_KNEE), y(L_KNEE) + 3f * k, x(R_KNEE), y(R_KNEE) + 3f * k, 2f * k)
-            Prop.KB_RIGHT -> out += Shape.Dot(x(R_HAND), y(R_HAND) + 4.5f * k, 4.5f * k)
+                out += Shape.Line(x(R_HAND), y(R_HAND), ax, ay, 1.8f * k, Ink.BAND); out += Shape.Box(ax, ay - 3f * k, ax + 2.5f * k, ay + 3f * k) }
+            Prop.BAND_HANDS -> out += Shape.Line(x(L_HAND), y(L_HAND), x(R_HAND), y(R_HAND), 1.8f * k, Ink.BAND)
+            Prop.BAND_FEET -> { out += Shape.Line(x(R_FOOT), y(R_FOOT), x(R_HAND), y(R_HAND), 1.6f * k, Ink.BAND); out += Shape.Line(x(L_FOOT), y(L_FOOT), x(L_HAND), y(L_HAND), 1.6f * k, Ink.BAND) }
+            Prop.BAND_KNEES -> out += Shape.Line(x(L_KNEE), y(L_KNEE) + 3f * k, x(R_KNEE), y(R_KNEE) + 3f * k, 2.2f * k, Ink.BAND)
+            Prop.KB_RIGHT -> {
+                val hx = x(R_HAND); val hy = y(R_HAND)
+                out += Shape.Dot(hx, hy + 5.2f * k, 4.4f * k)
+                out += Shape.Curve(hx - 3.2f * k, hy + 1.6f * k, hx, hy - 4.2f * k, hx + 3.2f * k, hy + 1.6f * k, 1.35f * k)
+            }
             Prop.DB_RIGHT -> dumbbell(R_HAND, R_ELB)
             Prop.WALL_HAND_BACK -> { val wx = minOf(f0[R_HAND * 2], f0[L_HAND * 2]) - 3f * k; out += Shape.Box(wx - 4f, 8f, wx, FLOOR + 2f) }
             Prop.SEAT_HIP -> { val sx = f0[HIP * 2] - 3f * k; val sy = f0[HIP * 2 + 1] + 3f * k   // la sedia dove si è seduti all'inizio
                 out += Shape.Box(sx - 12f * k, sy, sx + 10f * k, sy + 3f * k); out += Shape.Box(sx - 12f * k, sy - 24f * k, sx - 9f * k, FLOOR + 3f); out += Shape.Box(sx + 7f * k, sy, sx + 10f * k, FLOOR + 3f) }
-            Prop.BALL_BACK -> { val r = ((FLOOR - y(HIP)) / 2 + 1f).coerceAtLeast(5f); out += Shape.Dot(x(HIP) - 3f * k, FLOOR - r + 1f, r) }
-            Prop.BALL_FEET -> { val fx = f0[R_FOOT * 2]; val fy = f0[R_FOOT * 2 + 1]; val r = ((FLOOR - fy) / 2).coerceAtLeast(5f); out += Shape.Dot(fx, fy + r + 1f, r) }
+            Prop.BALL_BACK -> {
+                val r = ((FLOOR - y(HIP)) / 2 + 1f).coerceAtLeast(5f); val cx = x(HIP) - 3f * k; val cy = FLOOR - r + 1f
+                out += Shape.Dot(cx, cy, r); out += Shape.Dot(cx - r * 0.32f, cy - r * 0.32f, r * 0.26f, Ink.LIGHT)
+            }
+            Prop.BALL_FEET -> {
+                val fx = f0[R_FOOT * 2]; val fy = f0[R_FOOT * 2 + 1]; val r = ((FLOOR - fy) / 2).coerceAtLeast(5f); val cy = fy + r + 1f
+                out += Shape.Dot(fx, cy, r); out += Shape.Dot(fx - r * 0.32f, cy - r * 0.32f, r * 0.26f, Ink.LIGHT)
+            }
             Prop.SEAT_HANDS, Prop.SEAT_FEET, Prop.SEAT_BACK_FOOT -> {   // una sedia con il piano sotto mani o piedi (posa di partenza)
                 val (a, b) = when (m.prop) { Prop.SEAT_HANDS -> R_HAND to L_HAND; Prop.SEAT_FEET -> R_FOOT to L_FOOT; else -> L_FOOT to L_FOOT }
                 val sx = (f0[a * 2] + f0[b * 2]) / 2; val sy = maxOf(f0[a * 2 + 1], f0[b * 2 + 1]) + 2.5f * k
@@ -200,8 +237,13 @@ object Moves {
                 fun half(hx: Float, hy: Float, side: Float) = Shape.Curve(hx, hy, (hx + cx) / 2 + side * 11f * k * kotlin.math.abs(c), (hy + cy) / 2, cx, cy, 1.4f * k)
                 out += half(x(R_HAND), y(R_HAND), 1f); out += half(x(L_HAND), y(L_HAND), -1f)
             }
-            Prop.BAR -> { val by = minOf(f0[R_HAND * 2 + 1], f0[L_HAND * 2 + 1]) - 1.5f * k; val bx = f0[R_HAND * 2]
-                out += Shape.Line(bx - 22f * k, by, bx + 22f * k, by, 2.4f * k); out += Shape.Line(bx - 22f * k, by, bx - 22f * k, 4f, 2f * k); out += Shape.Line(bx + 22f * k, by, bx + 22f * k, 4f, 2f * k) }
+            Prop.BAR -> {
+                val by = minOf(y(R_HAND), y(L_HAND)) - 1.5f * k
+                val bx = (x(R_HAND) + x(L_HAND)) / 2
+                out += Shape.Line(bx - 22f * k, by, bx + 22f * k, by, 2.4f * k)
+                out += Shape.Line(bx - 22f * k, by, bx - 22f * k, 4f, 2f * k)
+                out += Shape.Line(bx + 22f * k, by, bx + 22f * k, 4f, 2f * k)
+            }
             Prop.NONE -> {}
         }
         return out

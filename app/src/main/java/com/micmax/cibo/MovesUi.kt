@@ -12,57 +12,172 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /** L'omino che fa l'esercizio, animato. Disegnato dall'app: niente immagini da scaricare. */
-class MoveView(c: Context, var move: Move?, private val animate: Boolean = true) : View(c) {
+class MoveView(c: Context, var move: Move?, private val animate: Boolean = true, var muscles: Set<String> = emptySet(), var cue: Boolean = false) : View(c) {
     private val accent = c.col(R.color.accent)
     private val near = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = accent }
     private val far = Paint(near).apply { color = (accent and 0x00FFFFFF) or 0x66000000 }
     private val body = Paint(near).apply { color = c.col(R.color.text) }
+    private val dim = Paint(near).apply { color = (c.col(R.color.text) and 0x00FFFFFF) or 0x55000000 }
+    private val dimFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = (c.col(R.color.text) and 0x00FFFFFF) or 0x55000000 }
     private val head = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = c.col(R.color.text) }
+    private val joint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = c.col(R.color.text) }
+    private val nose = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = accent }
     private val floor = Paint(near).apply { color = c.col(R.color.stroke) }
     private val wall = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = c.col(R.color.stroke) }
     private val gear = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; color = 0xFF64748B.toInt() }
+    private val band = Paint(near).apply { color = accent }
+    private val shine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xCCFFFFFF.toInt() }
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x55000000 }
+    private val arrow = Paint(near).apply { color = accent }
     private val rope = Path()
     private val spine = Path()
     private var start = System.currentTimeMillis()
+    private var previewFor: Move? = null
+    private var previewT = 0f
     /** Durata di un fotogramma: con il conteggio automatico va a tempo con le ripetizioni (una ripetizione = due fotogrammi). */
     var frameMs = 1300f
     /** Riparte dalla prima posa (all'inizio di una serie, per andare a tempo con il conteggio). */
     fun restart() { start = System.currentTimeMillis(); invalidate() }
+
+    private fun stillOf(m: Move): Float {
+        if (previewFor !== m) { previewFor = m; previewT = Moves.previewT(m) }
+        return previewT
+    }
+
+    /** Braccia, gambe o busto da colorare, in base ai muscoli della scheda. Vuoto = disegno normale. */
+    private fun hotRegions(): Set<String> {
+        if (muscles.isEmpty()) return emptySet()
+        val arms = setOf("petto", "spalle", "bicipiti", "tricipiti", "avambracci", "trapezi", "dorsali")
+        val legs = setOf("quadricipiti", "glutei", "femorali", "adduttori", "flessori", "polpacci")
+        val core = setOf("addome", "obliqui", "lombari", "dorsali", "petto")
+        val h = HashSet<String>()
+        if (muscles.any { it in arms }) h += "arms"
+        if (muscles.any { it in legs }) h += "legs"
+        if (muscles.any { it in core }) h += "torso"
+        return h
+    }
+
+    private class Seg(val a: Int, val b: Int, val region: String, val farSide: Boolean)
 
     override fun onDraw(cv: Canvas) {
         val m = move ?: return
         val size = minOf(width, height).toFloat(); if (size <= 0) return
         val k = size / 100f
         cv.save(); cv.translate((width - size) / 2, (height - size) / 2); cv.scale(k, k)
-        val t = if (animate) (System.currentTimeMillis() - start) / frameMs else 0f
+        val t = if (animate) (System.currentTimeMillis() - start) / frameMs else stillOf(m)
         val o = Moves.figure(m, t)
         fun x(i: Int) = o[i * 2]
         fun y(i: Int) = o[i * 2 + 1]
         val w = 5.2f * Moves.scale(m)
-        near.strokeWidth = w; far.strokeWidth = w; body.strokeWidth = w * 1.25f; floor.strokeWidth = 1.6f
-        cv.drawLine(3f, Moves.FLOOR + w / 2 + 1f, 97f, Moves.FLOOR + w / 2 + 1f, floor)
-        // muro, gradino e sedia dietro all'omino; gli attrezzi in mano vanno sopra (più sotto)
+        near.strokeWidth = w; far.strokeWidth = w; body.strokeWidth = w * 2.05f; dim.strokeWidth = w; floor.strokeWidth = 1.6f; arrow.strokeWidth = 1.7f
         val props = Moves.propShapes(m, t, o)
+        var minX = 4f; var maxX = 96f; var minY = 6f; var maxY = Moves.FLOOR + 2f
+        fun grow(px: Float, py: Float, pad: Float) { minX = minOf(minX, px - pad); maxX = maxOf(maxX, px + pad); minY = minOf(minY, py - pad); maxY = maxOf(maxY, py + pad) }
+        props.forEach { sh ->
+            when (sh) {
+                is Moves.Shape.Box -> { grow(sh.l, sh.t, 0f); grow(sh.r, sh.b, 0f) }
+                is Moves.Shape.Dot -> grow(sh.x, sh.y, sh.r)
+                is Moves.Shape.Line -> { grow(sh.x1, sh.y1, sh.w); grow(sh.x2, sh.y2, sh.w) }
+                is Moves.Shape.Curve -> { grow(sh.x1, sh.y1, sh.w); grow(sh.x2, sh.y2, sh.w); grow(sh.cx, sh.cy, sh.w) }
+            }
+        }
+        val bw = (maxX - minX).coerceAtLeast(1f); val bh = (maxY - minY).coerceAtLeast(1f)
+        val fit = minOf(92f / bw, 86f / bh).coerceAtMost(1f)
+        if (fit < 0.99f) { cv.translate(50f, 50f); cv.scale(fit, fit); cv.translate(-50f, -50f) }
+        val lift = (Moves.FLOOR - maxOf(y(Moves.R_FOOT), y(Moves.L_FOOT))).coerceIn(0f, 40f)
+        val alpha = ((1f - lift / 36f) * 72).toInt()
+        if (alpha > 10) {
+            shadow.alpha = alpha
+            val cx = (x(Moves.R_FOOT) + x(Moves.L_FOOT)) / 2
+            val hw = (kotlin.math.abs(x(Moves.R_FOOT) - x(Moves.L_FOOT)) / 2 + 8f).coerceIn(7f, 18f)
+            cv.drawOval(cx - hw, Moves.FLOOR - 2.2f, cx + hw, Moves.FLOOR + 2.6f, shadow)
+        }
+        cv.drawLine(3f, Moves.FLOOR + w / 2 + 1f, 97f, Moves.FLOOR + w / 2 + 1f, floor)
+        fun paintOf(ink: Moves.Ink) = when (ink) {
+            Moves.Ink.BAND -> band
+            Moves.Ink.LIGHT -> shine
+            Moves.Ink.WALL -> wall
+            Moves.Ink.GEAR -> gear
+        }
         fun drawProp(sh: Moves.Shape) {
             when (sh) {
-                is Moves.Shape.Box -> cv.drawRect(sh.l, sh.t, sh.r, sh.b, wall)
-                is Moves.Shape.Dot -> { gear.style = Paint.Style.FILL; cv.drawCircle(sh.x, sh.y, sh.r, gear) }
-                is Moves.Shape.Line -> { gear.style = Paint.Style.STROKE; gear.strokeWidth = sh.w; cv.drawLine(sh.x1, sh.y1, sh.x2, sh.y2, gear) }
-                is Moves.Shape.Curve -> { gear.style = Paint.Style.STROKE; gear.strokeWidth = sh.w; rope.reset(); rope.moveTo(sh.x1, sh.y1); rope.quadTo(2 * sh.cx - (sh.x1 + sh.x2) / 2, 2 * sh.cy - (sh.y1 + sh.y2) / 2, sh.x2, sh.y2); cv.drawPath(rope, gear) }
+                is Moves.Shape.Box -> cv.drawRoundRect(sh.l, sh.t, sh.r, sh.b, 1.8f, 1.8f, wall)
+                is Moves.Shape.Dot -> { val p = paintOf(sh.ink); p.style = Paint.Style.FILL; cv.drawCircle(sh.x, sh.y, sh.r, p) }
+                is Moves.Shape.Line -> { val p = paintOf(sh.ink); p.style = Paint.Style.STROKE; p.strokeWidth = sh.w; cv.drawLine(sh.x1, sh.y1, sh.x2, sh.y2, p) }
+                is Moves.Shape.Curve -> {
+                    val p = paintOf(sh.ink); p.style = Paint.Style.STROKE; p.strokeWidth = sh.w
+                    rope.reset(); rope.moveTo(sh.x1, sh.y1); rope.quadTo(2 * sh.cx - (sh.x1 + sh.x2) / 2, 2 * sh.cy - (sh.y1 + sh.y2) / 2, sh.x2, sh.y2); cv.drawPath(rope, p)
+                }
             }
         }
         props.filterIsInstance<Moves.Shape.Box>().forEach { drawProp(it) }
-        fun seg(a: Int, b: Int, p: Paint) = cv.drawLine(x(a), y(a), x(b), y(b), p)
-        val back = if (m.front) near else far
-        seg(Moves.L_HIP, Moves.L_KNEE, back); seg(Moves.L_KNEE, Moves.L_FOOT, back)
-        seg(Moves.L_SHO, Moves.L_ELB, back); seg(Moves.L_ELB, Moves.L_HAND, back)
+        val hot = hotRegions()
+        fun limbPaint(region: String, farSide: Boolean): Paint = when {
+            hot.isEmpty() -> if (farSide) far else near
+            region in hot -> if (farSide) far else near
+            farSide -> dim
+            else -> body
+        }
+        val segs = ArrayList<Seg>()
+        val farSide = !m.front
+        segs += Seg(Moves.L_HIP, Moves.L_KNEE, "legs", farSide); segs += Seg(Moves.L_KNEE, Moves.L_FOOT, "legs", farSide)
+        segs += Seg(Moves.L_SHO, Moves.L_ELB, "arms", farSide); segs += Seg(Moves.L_ELB, Moves.L_HAND, "arms", farSide)
+        if (m.front) segs.sortBy { (x(it.a) + x(it.b)) / 2 }
+        segs.forEach {
+            val p = limbPaint(it.region, it.farSide); p.strokeWidth = w
+            cv.drawLine(x(it.a), y(it.a), x(it.b), y(it.b), p)
+        }
         spine.reset(); spine.moveTo(x(Moves.HIP), y(Moves.HIP)); spine.quadTo(x(Moves.SPINE), y(Moves.SPINE), x(Moves.NECK), y(Moves.NECK))
-        cv.drawPath(spine, body)
-        if (m.front) { seg(Moves.L_SHO, Moves.R_SHO, body); seg(Moves.L_HIP, Moves.R_HIP, body) }
-        seg(Moves.R_HIP, Moves.R_KNEE, near); seg(Moves.R_KNEE, Moves.R_FOOT, near)
-        seg(Moves.R_SHO, Moves.R_ELB, near); seg(Moves.R_ELB, Moves.R_HAND, near)
-        cv.drawCircle(x(Moves.HEAD), y(Moves.HEAD), Moves.HEAD_R * Moves.scale(m), head)
+        val torsoPaint = if (hot.isEmpty() || "torso" in hot) body else dim
+        torsoPaint.strokeWidth = w * 2.05f
+        cv.drawPath(spine, torsoPaint)
+        if (m.front) {
+            val shoulder = if (hot.isEmpty() || "arms" in hot || "torso" in hot) body else dim
+            shoulder.strokeWidth = w
+            cv.drawLine(x(Moves.L_SHO), y(Moves.L_SHO), x(Moves.R_SHO), y(Moves.R_SHO), shoulder)
+            cv.drawLine(x(Moves.L_HIP), y(Moves.L_HIP), x(Moves.R_HIP), y(Moves.R_HIP), shoulder)
+        }
+        val nearSegs = listOf(
+            Seg(Moves.R_HIP, Moves.R_KNEE, "legs", false), Seg(Moves.R_KNEE, Moves.R_FOOT, "legs", false),
+            Seg(Moves.R_SHO, Moves.R_ELB, "arms", false), Seg(Moves.R_ELB, Moves.R_HAND, "arms", false)
+        ).let { if (m.front) it.sortedBy { s -> (x(s.a) + x(s.b)) / 2 } else it }
+        nearSegs.forEach {
+            val p = limbPaint(it.region, false); p.strokeWidth = w
+            cv.drawLine(x(it.a), y(it.a), x(it.b), y(it.b), p)
+        }
+        val jr = w * 0.46f
+        fun dot(i: Int, r: Float, p: Paint) = cv.drawCircle(x(i), y(i), r, p)
+        listOf(Moves.L_SHO, Moves.L_ELB, Moves.L_HIP, Moves.L_KNEE).forEach { dot(it, jr, if (farSide) dimFill else joint) }
+        listOf(Moves.R_SHO, Moves.R_ELB, Moves.R_HIP, Moves.R_KNEE).forEach { dot(it, jr, joint) }
+        dot(Moves.L_HAND, w * 0.36f, if (farSide) dimFill else joint); dot(Moves.R_HAND, w * 0.36f, joint)
+        fun foot(i: Int, p: Paint) {
+            cv.save(); cv.translate(x(i), y(i)); cv.drawOval(-w * 0.95f, -w * 0.32f, w * 0.85f, w * 0.34f, p); cv.restore()
+        }
+        foot(Moves.L_FOOT, if (farSide) dimFill else joint); foot(Moves.R_FOOT, joint)
+        val hr = Moves.HEAD_R * Moves.scale(m)
+        cv.drawCircle(x(Moves.HEAD), y(Moves.HEAD), hr, head)
+        val ndx = x(Moves.HEAD) - x(Moves.NECK); val ndy = y(Moves.HEAD) - y(Moves.NECK)
+        val nlen = kotlin.math.hypot(ndx.toDouble(), ndy.toDouble()).toFloat().coerceAtLeast(0.01f)
+        cv.drawCircle(x(Moves.HEAD) + ndx / nlen * hr * 0.62f, y(Moves.HEAD) + ndy / nlen * hr * 0.5f, hr * 0.22f, nose)
         props.filter { it !is Moves.Shape.Box }.forEach { drawProp(it) }
+        if (cue && m.frames.size > 1) {
+            val o2 = Moves.figure(m, t + 0.35f)
+            var bi = Moves.R_HAND; var bd = 0f
+            for (p in intArrayOf(Moves.R_HAND, Moves.L_HAND, Moves.R_FOOT, Moves.L_FOOT)) {
+                val dx = o2[p * 2] - o[p * 2]; val dy = o2[p * 2 + 1] - o[p * 2 + 1]
+                val d = dx * dx + dy * dy
+                if (d > bd) { bd = d; bi = p }
+            }
+            if (bd > 16f) {
+                val x1 = o[bi * 2]; val y1 = o[bi * 2 + 1]; val x2 = o2[bi * 2]; val y2 = o2[bi * 2 + 1]
+                val dx = x2 - x1; val dy = y2 - y1
+                val len = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(0.01f)
+                val ux = dx / len; val uy = dy / len; val ah = 3.4f
+                cv.drawLine(x1, y1, x2, y2, arrow)
+                cv.drawLine(x2, y2, x2 - ux * ah - uy * ah * 0.55f, y2 - uy * ah + ux * ah * 0.55f, arrow)
+                cv.drawLine(x2, y2, x2 - ux * ah + uy * ah * 0.55f, y2 - uy * ah - ux * ah * 0.55f, arrow)
+            }
+        }
         cv.restore()
         if (animate && m.frames.size > 1 && isShown) postInvalidateOnAnimation()
     }
@@ -70,7 +185,7 @@ class MoveView(c: Context, var move: Move?, private val animate: Boolean = true)
     override fun onAttachedToWindow() { super.onAttachedToWindow(); invalidate() }
 }
 
-fun Context.moveView(m: Move?, sizeDp: Int, animate: Boolean = true) = MoveView(this, m, animate).apply {
+fun Context.moveView(m: Move?, sizeDp: Int, animate: Boolean = true, muscles: Set<String> = emptySet(), cue: Boolean = false) = MoveView(this, m, animate, muscles, cue).apply {
     background = roundBg(col(R.color.icbg), 18)
     layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply { gravity = Gravity.CENTER_HORIZONTAL }
     contentDescription = m?.name
@@ -99,7 +214,7 @@ fun exLine(e: Ex) = "${e.sets} × " + (if (e.seconds > 0) "${e.seconds} s" else 
 fun MainActivity.showMove(m: Move) {
     val info = MoveInfos.of(m.id)
     openScreen(m.name) { body, _ ->
-        body.addView(moveView(m, 220).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(4) })
+        body.addView(moveView(m, 220, muscles = info.primary, cue = true).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(4) })
         // etichette: livello, attrezzi, spazio, per lato
         val tags = buildList {
             add(Moves.LEVELS[m.minLevel - 1] + if (m.minLevel > 1) " in su" else "")
