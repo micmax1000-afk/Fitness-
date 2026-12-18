@@ -364,6 +364,11 @@ class TrainingTest {
         assertEquals(listOf("gemini", "groq", "nvidia", "openrouter"), Coach.PROVIDERS.map { it.id }.sorted())
         val models = Coach.parseModels("""{"data":[{"id":"llama-3.3-70b-versatile"},{"id":"whisper-large-v3"},{"id":"models/gemini-2.5-flash"},{"id":"text-embedding-004"}]}""")
         assertEquals(listOf("gemini-2.5-flash", "llama-3.3-70b-versatile"), models)
+        val groq = Coach.PROVIDERS.first { it.id == "groq" }
+        val gemini = Coach.PROVIDERS.first { it.id == "gemini" }
+        assertEquals("meta-llama/llama-4-scout-17b-16e-instruct", Coach.visionModel(groq, groq.model))
+        assertEquals("gemini-2.5-flash", Coach.visionModel(gemini, gemini.model))
+        assertEquals("mio-vision", Coach.visionModel(groq, "mio-vision"))
         assertTrue(Coach.parseModels("non json").isEmpty())
         val reply = "Ecco:\n```json\n" + """{"nome": "Rematore seduto con l'elastico", "descrizione": "Seduto, elastico intorno ai piedi. Tira verso la pancia.", "passi": ["Siediti", "Tira", "Torna"], "errori": ["Schiena curva"],
             "respiro": "Espira tirando", "consiglio": "Scapole strette", "attenzione": "", "muscoli": ["dorsali", "inventato"], "muscoli_secondari": ["bicipiti"], "attrezzi": ["elastico", "bilanciere"],
