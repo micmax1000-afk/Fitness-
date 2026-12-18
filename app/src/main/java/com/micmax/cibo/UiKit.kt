@@ -17,10 +17,6 @@ fun Context.roundBg(color: Int, radiusDp: Int = 16, stroke: Int? = null) = Gradi
     cornerRadius = dp(radiusDp).toFloat(); setColor(color); if (stroke != null) setStroke(dp(1), stroke)
 }
 
-/** Sfondo sfumato da sinistra a destra (pulsante e pillola blu della home Fitness). */
-fun Context.gradBg(from: Int, to: Int, radiusDp: Int = 16) =
-    GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(from, to)).apply { cornerRadius = dp(radiusDp).toFloat() }
-
 fun Context.sectionLabel(parent: LinearLayout, text: String) {
     parent.addView(TextView(this).apply {
         this.text = text; textSize = 12f; letterSpacing = 0.08f; setTypeface(typeface, android.graphics.Typeface.BOLD)
