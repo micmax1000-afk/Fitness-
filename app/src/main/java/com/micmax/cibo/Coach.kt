@@ -205,6 +205,19 @@ object Coach {
         .filter { id -> listOf("whisper", "tts", "embed", "guard", "aqa", "imagen", "veo", "image", "audio", "speech", "transcribe", "orpheus", "live").none { it in id.lowercase() } }
         .distinct().sorted()
 
+    /** Modello da usare per una foto. Se quello salvato non vede le immagini, se ne usa uno che le vede. */
+    fun visionModel(p: Provider, saved: String): String {
+        val s = saved.lowercase()
+        val sees = listOf("vision", "-vl", "gemini", "gpt-4o", "gpt-4.1", "llama-4", "scout", "pixtral", "llava", "flash")
+        if (sees.any { it in s }) return saved
+        return when (p.id) {
+            "gemini" -> "gemini-2.5-flash"
+            "groq" -> "meta-llama/llama-4-scout-17b-16e-instruct"
+            "nvidia" -> "meta/llama-3.2-90b-vision-instruct"
+            else -> "google/gemini-2.5-flash"
+        }
+    }
+
     /** Quanto devono essere lunghe le risposte: 0 brevi, 1 normali, 2 dettagliate. */
     val STYLES = listOf("Brevi" to "massimo 4 righe di testo", "Normali" to "massimo 8 righe di testo", "Dettagliate" to "massimo 15 righe di testo")
     fun styleLimit(style: Int) = STYLES[style.coerceIn(0, STYLES.lastIndex)].second

@@ -117,7 +117,7 @@ object CoachAi {
         Food.avoid(c).takeIf { it.isNotEmpty() }?.let { "Allergeni da evitare: " + it.joinToString(", ") } ?: "Nessun allergene indicato."
 
 
-private fun HttpURLConnection.providerHeaders(id: String) {
+fun HttpURLConnection.providerHeaders(id: String) {
     if (id != "openrouter") return
     setRequestProperty("HTTP-Referer", "https://github.com/micmax1000-afk/Fitness-")
     setRequestProperty("X-Title", "Benessere e cibo")
