@@ -361,7 +361,7 @@ class TrainingTest {
     }
 
     @Test fun aiExercises() {
-        assertEquals(listOf("gemini", "groq", "nvidia"), Coach.PROVIDERS.map { it.id }.sorted())
+        assertEquals(listOf("gemini", "groq", "nvidia", "openrouter"), Coach.PROVIDERS.map { it.id }.sorted())
         val models = Coach.parseModels("""{"data":[{"id":"llama-3.3-70b-versatile"},{"id":"whisper-large-v3"},{"id":"models/gemini-2.5-flash"},{"id":"text-embedding-004"}]}""")
         assertEquals(listOf("gemini-2.5-flash", "llama-3.3-70b-versatile"), models)
         assertTrue(Coach.parseModels("non json").isEmpty())
@@ -384,5 +384,25 @@ class TrainingTest {
             assertTrue(Coach.exerciseRequest("spalle", listOf("elastico")).contains("Rematore seduto con l'elastico"))
         } finally { Moves.setCustom(emptyList()); MoveInfos.setCustom(emptyMap()) }
         assertNull(Moves.byId("ai-test"))
+    }
+
+    @Test fun aiAreasAreSeparate() {
+        // il coach conosce gli esercizi e la scheda; la cucina no, e chiede di rispettare il formato richiesto
+        val fit = Coach.systemPrompt("ctx")
+        val food = Coach.foodSystemPrompt("Allergeni da evitare: glutine")
+        assertTrue(fit.contains("Squat con salto"))
+        assertFalse(food.contains("Squat con salto"))
+        assertFalse(food.contains("coach di allenamento"))
+        assertTrue(food.contains("glutine"))
+        assertTrue(food.contains("solo con JSON"))
+    }
+
+    @Test fun coachAnswerLength() {
+        assertTrue(Coach.systemPrompt("x", 0).contains("massimo 4 righe"))
+        assertTrue(Coach.systemPrompt("x", 1).contains("massimo 8 righe"))
+        assertTrue(Coach.systemPrompt("x", 2).contains("massimo 15 righe"))
+        // un valore fuori scala non rompe niente
+        assertEquals(Coach.styleLimit(2), Coach.styleLimit(99))
+        assertEquals(Coach.styleLimit(0), Coach.styleLimit(-3))
     }
 }

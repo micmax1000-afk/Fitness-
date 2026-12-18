@@ -194,6 +194,7 @@ object Coach {
         Provider("groq", "Groq", "https://api.groq.com/openai/v1/chat/completions", "llama-3.3-70b-versatile", "gsk_…", "https://api.groq.com/openai/v1/models"),
         Provider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-2.5-flash", "AIza…", "https://generativelanguage.googleapis.com/v1beta/openai/models"),
         Provider("nvidia", "NVIDIA", "https://integrate.api.nvidia.com/v1/chat/completions", "nvidia/llama-3.1-70b-instruct", "nvapi-…", "https://integrate.api.nvidia.com/v1/models"),
+        Provider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1/chat/completions", "meta-llama/llama-3.3-70b-instruct:free", "sk-or-…", "https://openrouter.ai/api/v1/models"),
     )
 
     /** I modelli che il servizio offre con la tua chiave (solo quelli per scrivere: niente voce, immagini, embedding…). */
@@ -204,9 +205,22 @@ object Coach {
         .filter { id -> listOf("whisper", "tts", "embed", "guard", "aqa", "imagen", "veo", "image", "audio", "speech", "transcribe", "orpheus", "live").none { it in id.lowercase() } }
         .distinct().sorted()
 
+    /** Quanto devono essere lunghe le risposte: 0 brevi, 1 normali, 2 dettagliate. */
+    val STYLES = listOf("Brevi" to "massimo 4 righe di testo", "Normali" to "massimo 8 righe di testo", "Dettagliate" to "massimo 15 righe di testo")
+    fun styleLimit(style: Int) = STYLES[style.coerceIn(0, STYLES.lastIndex)].second
+
+    /** Istruzioni per le richieste di cucina: ricette, menu, adattamenti. Il formato lo decide la richiesta (di solito JSON). */
+    fun foodSystemPrompt(context: String): String = """
+Sei l'assistente di cucina e alimentazione dell'app «Benessere e cibo». Rispondi in italiano.
+Segui esattamente il formato che ti viene chiesto: se la richiesta dice di rispondere solo con JSON, rispondi solo con JSON, senza testo prima o dopo.
+Regole di sicurezza: non fare diagnosi; per patologie, gravidanza, allergie gravi o diete mediche consiglia di sentire il medico o un dietista. Rispetta sempre gli allergeni da evitare.
+Quello che sai della persona (dall'app):
+$context
+""".trim()
+
     /** Le istruzioni per il modello: allenatore prudente, in italiano, e la scheda in un formato che l'app sa leggere. */
-    fun systemPrompt(context: String): String = """
-Sei il coach di allenamento dell'app «Benessere e cibo». Rispondi in italiano, in modo breve, chiaro e incoraggiante (massimo 8 righe di testo).
+    fun systemPrompt(context: String, style: Int = 1): String = """
+Sei il coach di allenamento dell'app «Benessere e cibo». Rispondi in italiano, in modo chiaro e incoraggiante (${styleLimit(style)}).
 Regole di sicurezza: non fare diagnosi; se la persona parla di dolore forte, dolore al petto, svenimenti, gravidanza o malattie, consiglia di sentire il medico e proponi solo esercizi dolci o il riposo.
 Quando proponi un allenamento, oltre al testo aggiungi UNA scheda in questo formato esatto, alla fine:
 ```json

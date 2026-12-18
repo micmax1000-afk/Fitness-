@@ -282,7 +282,8 @@ fun MainActivity.openCalculator() {
 
 fun MainActivity.scanMealWithAI() {
     if (AiKeys.ready(this).none { it.id == "gemini" }) {
-        toast("Per la foto del pasto serve la chiave di Google Gemini (nelle impostazioni del coach)")
+        toast("Per la foto del pasto serve la chiave di Google Gemini")
+        aiSettings { refreshTop() }
         return
     }
     takeMealPhoto { file ->

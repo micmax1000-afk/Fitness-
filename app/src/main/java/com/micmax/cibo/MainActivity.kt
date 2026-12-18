@@ -186,13 +186,21 @@ class MainActivity : AppCompatActivity() {
     }
     fun stopSpeaking() { tts?.stop() }
 
-    // ---------- home ----------
+    // ---------- home: tre aree con la barra in basso (Cibo, Fitness, Salute) ----------
+    private var homeTab = 0
+
     private fun buildHome(): Scr {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.bg)) }
         val scr = Scr(root)
-        root.addView(header("Benessere e cibo", "⚙️", { openSettings() }, back = false))
+        val headerBox = FrameLayout(this)
+        root.addView(headerBox)
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(24)) }
         root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(col(R.color.card)); setPadding(0, dp(4), 0, dp(4)) }
+        root.addView(View(this).apply { setBackgroundColor(col(R.color.stroke)) }, LinearLayout.LayoutParams(-1, dp(1)))
+        root.addView(bar, LinearLayout.LayoutParams(-1, -2))
+        val tabs = listOf(Triple("🍳", "Cibo", 0), Triple("🏋️", "Fitness", 1), Triple("💊", "Salute", 2))
+
         fun tiles(items: List<Triple<String, String, () -> Unit>>) {
             val grid = android.widget.GridLayout(this).apply { columnCount = 3 }
             items.forEach { (e, t, f) ->
@@ -205,70 +213,37 @@ class MainActivity : AppCompatActivity() {
             }
             body.addView(grid)
         }
-        fun render() {
-            body.removeAllViews()
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = roundBg(col(R.color.card), 18, col(R.color.stroke)); setPadding(dp(16), dp(14), dp(16), dp(10))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        }
+        fun aiRow(what: String) {
+            val on = AiKeys.ready(this).isNotEmpty()
+            listRow(body, "✨", if (on) "AI attiva" else "Attiva l'AI (facoltativa)", if (on) what else "Con la tua chiave gratuita: $what") { aiSettings { refreshTop() } }
+        }
+
+        fun renderFood() {
             val key = Food.dayKey(System.currentTimeMillis())
             val tot = Food.totals(Food.day(Food.load(this), key))
             val target = Food.targets(this)
             val ml = Food.waterMl(this); val goal = Food.waterGoal(this)
-            val snap = Hc.cached(this)
             sectionLabel(body, "OGGI")
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; background = roundBg(col(R.color.card), 18, col(R.color.stroke)); setPadding(dp(16), dp(14), dp(16), dp(10))
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-            }
-            // tre anelli: calorie, acqua, passi
-            val steps = Hc.today(snap)?.steps ?: 0L
-            val stepGoal = getSharedPreferences("cibo", MODE_PRIVATE).getInt("steps_goal", 8000)
+            val c = card()
             val kcalColor = if (target == null) col(R.color.accent) else if (tot.kcal > target.kcal * 1.1) RED else if (tot.kcal > target.kcal * 0.9) AMBER else col(R.color.accent)
             val rings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4)) }
             fun ring(v: View) = rings.addView(v, LinearLayout.LayoutParams(0, -2, 1f))
             ring(ringStat("Calorie", "${tot.kcal.toInt()}", target?.let { "di ${it.kcal}" } ?: "kcal", target?.let { tot.kcal / it.kcal } ?: 0.0, kcalColor) { openDiary() })
             ring(ringStat("Acqua", if (ml >= 1000) String.format(Locale.ITALIAN, "%.1f l", ml / 1000.0) else "$ml ml", "di ${String.format(Locale.ITALIAN, "%.1f", goal / 1000.0)} l", ml.toDouble() / goal, BLUE) { openWater() })
-            ring(ringStat("Passi", if (steps > 0) String.format(Locale.ITALIAN, "%,d", steps) else "—", "di ${String.format(Locale.ITALIAN, "%,d", stepGoal)}", steps.toDouble() / stepGoal, 0xFFF59E0B.toInt()) { openSteps() })
-            card.addView(rings)
+            c.addView(rings)
             val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             fun small(t: String, f: () -> Unit) = btns.addView(TextView(this).apply {
                 text = t; textSize = 14f; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); background = roundBg(col(R.color.bg), 14, col(R.color.stroke))
                 setPadding(dp(10), dp(10), dp(10), dp(10)); setOnClickListener { f() }
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(6), dp(3), 0) })
-            small("💧 +${Food.glass(this)} ml") { Food.addWater(this, Food.glass(this)); render() }
+            small("💧 +${Food.glass(this)} ml") { Food.addWater(this, Food.glass(this)); refreshTop() }
             small("＋ Pasto") { addMealMenu() }
-            card.addView(btns)
-            body.addView(card)
-            // sonno e allenamenti della settimana
-            val night = Hc.lastNight(snap)
-            val manualSleep = Health.load(this).filter { it.type == "sonno" }.maxByOrNull { it.time }
-            val sleepText = night?.let { Hc.duration(it.sleepMin) } ?: manualSleep?.takeIf { System.currentTimeMillis() - it.time < 36 * 3_600_000L }?.let { Hc.duration((it.v1 * 60).toLong()) } ?: "—"
-            val n = Fitness.weekCount(Fitness.allTimes(this)); val wgoal = Fitness.weeklyGoal(this)
-            body.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                fun tile(icon: String, label: String, value: String, sub: String, onClick: () -> Unit) = addView(LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12))
-                    background = roundBg(col(R.color.card), 16, col(R.color.stroke)); isClickable = true; setOnClickListener { onClick() }
-                    addView(iconBox(icon, 40).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10) })
-                    addView(LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        addView(TextView(this@MainActivity).apply { text = label; textSize = 12f; setTextColor(col(R.color.muted)) })
-                        addView(TextView(this@MainActivity).apply { text = value; textSize = 17f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
-                        addView(TextView(this@MainActivity).apply { text = sub; textSize = 11.5f; setTextColor(col(R.color.muted)) })
-                    })
-                }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-                tile("😴", "Sonno", sleepText, "ultima notte") { openSleep() }
-                tile("🏋️", "Allenamenti", "$n / $wgoal", "questa settimana") { openTrain() }
-            })
-            // farmaci di oggi
-            val meds = Meds.load(this).filter { it.times.isNotEmpty() }
-            if (meds.isNotEmpty()) {
-                sectionLabel(body, "FARMACI DI OGGI")
-                meds.forEach { m ->
-                    val taken = Meds.takenToday(this, m.id)
-                    listRow(body, if (Meds.isLow(m)) "⚠️" else "💊", m.name + if (m.dose.isNotBlank()) " · ${m.dose}" else "",
-                        "oggi $taken/${m.times.size} · prossima ${Meds.nextDose(m)}" + if (Meds.isLow(m)) " · scorta quasi finita" else "") {
-                        MaterialAlertDialogBuilder(this).setTitle(m.name).setItems(arrayOf("✅ Ho preso la dose", "Apri i farmaci")) { _, w -> if (w == 0) { Meds.markTaken(this, m.id); render() } else openMeds() }.show()
-                    }
-                }
-            }
+            c.addView(btns)
+            body.addView(c)
             // menu di oggi
             val menu = Plan.menu(this); val recipes = Recipes.load(this)
             val today = Plan.MENU_MEALS.mapNotNull { (mk, ml2) -> menu[Plan.menuKey(Plan.todayIndex(), mk)]?.let { id -> recipes.firstOrNull { it.id == id }?.let { ml2 to it } } }
@@ -279,17 +254,77 @@ class MainActivity : AppCompatActivity() {
             sectionLabel(body, "CIBO")
             tiles(listOf(Triple("📒", "Diario") { openDiary() }, Triple("💧", "Acqua") { openWater() }, Triple("🍳", "Ricette") { openRecipes() },
                 Triple("📅", "Menu") { openMenu() }, Triple("🛒", "Spesa") { openShopping() }, Triple("🧮", "Fabbisogno") { openCalculator() }))
-            sectionLabel(body, "MOVIMENTO")
-            tiles(listOf(Triple("👟", "Passi") { openSteps() }, Triple("😴", "Sonno") { openSleep() }, Triple("🏋️", "Allenamento") { openTrain() },
-                Triple("🎯", "Coach") { openCoach() }, Triple("⏱", "Tabata") { openTabata() }, Triple("⌚", "Orologio") { openHcConnect() }))
-            sectionLabel(body, "SALUTE")
-            tiles(listOf(Triple("⚖️", "Peso e misure") { openBody() }, Triple("💊", "Farmaci") { openMeds() }, Triple("🩺", "Visite") { openVisits() },
-                Triple("🆘", "Emergenza") { openEmergency() }, Triple("📄", "Referto") { openReport() }))
+            sectionLabel(body, "AI PER LA CUCINA")
+            aiRow("foto del pasto, ricette e menu della settimana")
             if (Food.load(this).isEmpty() && recipes.isEmpty() && Health.load(this).isEmpty()) {
                 hintLabel(body, "Hai già dati in Web Launcher (diario, ricette, peso, farmaci, allenamenti)? In ⚙️ → «Importa da Web Launcher» li porti qui.")
             }
         }
+
+        fun renderFitness() {
+            val snap = Hc.cached(this)
+            val steps = Hc.today(snap)?.steps ?: 0L
+            val stepGoal = getSharedPreferences("cibo", MODE_PRIVATE).getInt("steps_goal", 8000)
+            val n = Fitness.weekCount(Fitness.allTimes(this)); val wgoal = Fitness.weeklyGoal(this).coerceAtLeast(1)
+            val night = Hc.lastNight(snap)
+            val manualSleep = Health.load(this).filter { it.type == "sonno" }.maxByOrNull { it.time }
+            val sleepMin: Long? = night?.sleepMin?.toLong() ?: manualSleep?.takeIf { System.currentTimeMillis() - it.time < 36 * 3_600_000L }?.let { (it.v1 * 60).toLong() }
+            sectionLabel(body, "OGGI")
+            val c = card()
+            val rings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4)) }
+            fun ring(v: View) = rings.addView(v, LinearLayout.LayoutParams(0, -2, 1f))
+            ring(ringStat("Passi", if (steps > 0) String.format(Locale.ITALIAN, "%,d", steps) else "—", "di ${String.format(Locale.ITALIAN, "%,d", stepGoal)}", steps.toDouble() / stepGoal, 0xFFF59E0B.toInt()) { openSteps() })
+            ring(ringStat("Allenamenti", "$n", "di $wgoal a settimana", n.toDouble() / wgoal, GREEN) { openTrain() })
+            ring(ringStat("Sonno", sleepMin?.let { Hc.duration(it) } ?: "—", "ultima notte", (sleepMin ?: 0L) / 480.0, 0xFF8B5CF6.toInt()) { openSleep() })
+            c.addView(rings)
+            body.addView(c)
+            sectionLabel(body, "MOVIMENTO")
+            tiles(listOf(Triple("👟", "Passi") { openSteps() }, Triple("😴", "Sonno") { openSleep() }, Triple("🏋️", "Allenamento") { openTrain() },
+                Triple("🎯", "Coach") { openCoach() }, Triple("⏱", "Tabata") { openTabata() }, Triple("⌚", "Orologio") { openHcConnect() }))
+            sectionLabel(body, "AI PER L'ALLENAMENTO")
+            aiRow("chat con il coach, esercizi e programma di 4 settimane")
+        }
+
+        fun renderHealth() {
+            val meds = Meds.load(this).filter { it.times.isNotEmpty() }
+            if (meds.isNotEmpty()) {
+                sectionLabel(body, "FARMACI DI OGGI")
+                meds.forEach { m ->
+                    val taken = Meds.takenToday(this, m.id)
+                    listRow(body, if (Meds.isLow(m)) "⚠️" else "💊", m.name + if (m.dose.isNotBlank()) " · ${m.dose}" else "",
+                        "oggi $taken/${m.times.size} · prossima ${Meds.nextDose(m)}" + if (Meds.isLow(m)) " · scorta quasi finita" else "") {
+                        MaterialAlertDialogBuilder(this).setTitle(m.name).setItems(arrayOf("✅ Ho preso la dose", "Apri i farmaci")) { _, w -> if (w == 0) { Meds.markTaken(this, m.id); refreshTop() } else openMeds() }.show()
+                    }
+                }
+            }
+            sectionLabel(body, "SALUTE")
+            tiles(listOf(Triple("⚖️", "Peso e misure") { openBody() }, Triple("💊", "Farmaci") { openMeds() }, Triple("🩺", "Visite") { openVisits() },
+                Triple("🆘", "Emergenza") { openEmergency() }, Triple("📄", "Referto") { openReport() }))
+        }
+
+        fun render() {
+            body.removeAllViews()
+            headerBox.removeAllViews()
+            headerBox.addView(header(tabs[homeTab].second, "⚙️", { openSettings() }, back = false))
+            when (homeTab) { 0 -> renderFood(); 1 -> renderFitness(); else -> renderHealth() }
+            bar.removeAllViews()
+            tabs.forEach { (icon, label, idx) ->
+                val on = idx == homeTab
+                bar.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(6), dp(4), dp(6)); isClickable = true
+                    contentDescription = label
+                    addView(iconBox(icon, 30).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL; alpha = if (on) 1f else 0.55f })
+                    addView(TextView(this@MainActivity).apply {
+                        text = label; textSize = 12.5f; gravity = Gravity.CENTER; setTextColor(if (on) col(R.color.accent) else col(R.color.muted))
+                        if (on) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    })
+                    setOnClickListener { if (homeTab != idx) { homeTab = idx; render() } }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
         scr.refresh = { render() }
+        // dalla Fitness o dalla Salute, «indietro» riporta prima su Cibo
+        scr.back = { if (homeTab != 0) { homeTab = 0; render(); true } else false }
         render()
         syncHealthConnect { if (stack.lastOrNull() === scr) render() }
         return scr
@@ -323,6 +358,8 @@ class MainActivity : AppCompatActivity() {
                 listRow(body, "🎨", "Tema", listOf("Come il telefono", "Chiaro", "Scuro")[themeChoice()]) {
                     MaterialAlertDialogBuilder(this).setTitle("Tema").setSingleChoiceItems(arrayOf("Come il telefono", "Chiaro", "Scuro"), themeChoice()) { dl, w -> dl.dismiss(); setThemeChoice(w) }.show()
                 }
+                sectionLabel(body, "INTELLIGENZA ARTIFICIALE")
+                listRow(body, "✨", "Chiavi, servizi e risposte", aiStatusLine()) { aiSettings { refreshTop() } }
                 sectionLabel(body, "IL MIO CORPO")
                 listRow(body, "🧮", "Fabbisogno di calorie", Food.targets(this)?.let { "${it.kcal} kcal al giorno" } ?: "Inserisci sesso, età, altezza e peso") { openCalculator() }
                 listRow(body, "🔔", "Promemoria attivi", Reminders.load(this).size.toString() + " (farmaci, visite, misure)") { ensureNotificationPermission(); toast("Le notifiche sono permesse se vedi i promemoria arrivare") }

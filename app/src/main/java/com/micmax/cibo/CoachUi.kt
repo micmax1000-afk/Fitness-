@@ -76,7 +76,13 @@ object AiKeys {
     fun ready(c: Context) = Coach.PROVIDERS.filter { key(c, it.id).isNotBlank() }.sortedBy { if (it.id == first(c)) 0 else 1 }
     fun sendProfile(c: Context) = prefs(c).getBoolean("send_profile", false)
     fun setSendProfile(c: Context, on: Boolean) = prefs(c).edit().putBoolean("send_profile", on).apply()
+    /** Lunghezza delle risposte del coach: 0 brevi, 1 normali, 2 dettagliate. */
+    fun style(c: Context) = prefs(c).getInt("style", 1).coerceIn(0, Coach.STYLES.lastIndex)
+    fun setStyle(c: Context, v: Int) = prefs(c).edit().putInt("style", v).apply()
 }
+
+/** A cosa serve la richiesta all'AI: cambiano le istruzioni e quello che si manda. */
+enum class AiArea { FITNESS, FOOD }
 
 object CoachAi {
     /** Quello che il coach sa: solo allenamento, passi e sonno; età, peso e altezza solo se l'hai permesso. Mai farmaci, visite o referti. */
@@ -106,11 +112,36 @@ object CoachAi {
         return lines.joinToString("\n")
     }
 
+    /** Per la cucina l'AI sa solo gli allergeni da evitare. Il resto (obiettivo, calorie) sta già nella richiesta. Mai allenamenti, salute o dati del corpo. */
+    fun foodContext(c: Context): String =
+        Food.avoid(c).takeIf { it.isNotEmpty() }?.let { "Allergeni da evitare: " + it.joinToString(", ") } ?: "Nessun allergene indicato."
+
+
+private fun HttpURLConnection.providerHeaders(id: String) {
+    if (id != "openrouter") return
+    setRequestProperty("HTTP-Referer", "https://github.com/micmax1000-afk/Fitness-")
+    setRequestProperty("X-Title", "Benessere e cibo")
+}
+
+    /** Prova una chiave con una richiesta minima. Fuori dal thread principale. */
+    fun test(p: Coach.Provider, key: String, model: String): Result<Unit> = runCatching {
+        val conn = URL(p.url).openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 30000; conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty("Authorization", "Bearer $key")
+        conn.providerHeaders(p.id)
+        conn.outputStream.use { it.write(Coach.request(model, "Rispondi con una parola.", listOf("user" to "Ciao"), 64).toByteArray()) }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        if (code !in 200..299) error(Coach.errorText(code, body))
+    }
+
     /** L'elenco dei modelli del servizio per questa chiave. Fuori dal thread principale. */
     fun models(p: Coach.Provider, key: String): Result<List<String>> = runCatching {
         val conn = URL(p.modelsUrl).openConnection() as HttpURLConnection
         conn.connectTimeout = 15000; conn.readTimeout = 20000
         conn.setRequestProperty("Authorization", "Bearer $key")
+        conn.providerHeaders(p.id)
         val code = conn.responseCode
         val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }
         if (code !in 200..299) error(Coach.errorText(code, body))
@@ -118,10 +149,10 @@ object CoachAi {
     }
 
     /** Chiede al primo servizio con la chiave; se non risponde prova il successivo. Da chiamare fuori dal thread principale. */
-    fun ask(c: Context, history: List<Pair<String, String>>, maxTokens: Int = 900): Result<String> {
+    fun ask(c: Context, history: List<Pair<String, String>>, maxTokens: Int = 900, area: AiArea = AiArea.FITNESS): Result<String> {
         val providers = AiKeys.ready(c)
-        if (providers.isEmpty()) return Result.failure(IllegalStateException("Manca la chiave: aggiungila nelle impostazioni del coach (in alto a destra)."))
-        val system = Coach.systemPrompt(context(c))
+        if (providers.isEmpty()) return Result.failure(IllegalStateException("Manca la chiave: aggiungila in Impostazioni → Intelligenza artificiale."))
+        val system = if (area == AiArea.FOOD) Coach.foodSystemPrompt(foodContext(c)) else Coach.systemPrompt(context(c), AiKeys.style(c))
         val errors = mutableListOf<String>()
         for (p in providers) {
             val r = runCatching {
@@ -129,6 +160,7 @@ object CoachAi {
                 conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 60000; conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.setRequestProperty("Authorization", "Bearer " + AiKeys.key(c, p.id))
+                conn.providerHeaders(p.id)
                 conn.outputStream.use { it.write(Coach.request(AiKeys.model(c, p), system, history, maxTokens).toByteArray()) }
                 val code = conn.responseCode
                 val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }
@@ -220,7 +252,7 @@ fun MainActivity.openCoach() {
             val last = CoachStore.fitResults(this).lastOrNull()
             listRow(body, "📋", "Test di forma", last?.let { r -> val lv = FitTest.levels(r, bodyInfo); "Ultimo: ${java.time.Instant.ofEpochMilli(r.date).atZone(java.time.ZoneId.systemDefault()).toLocalDate().let { "${it.dayOfMonth}/${it.monthValue}" }} · livello ${Moves.LEVELS[lv["overall"] ?: 0].lowercase()}" + if (System.currentTimeMillis() - r.date > 28 * 86_400_000L) " · è ora di rifarlo" else "" }
                 ?: "5 minuti per capire da dove partire: flessioni, squat e plank") { openFitTest() }
-            listRow(body, "✨", "Programma di 4 settimane con l'AI", if (AiKeys.ready(this).isEmpty()) "Serve la chiave di Groq, Gemini o NVIDIA" else "Su misura con età, peso, test di forma, attrezzi e spazio") { aiProgramDialog { render() } }
+            listRow(body, "✨", "Programma di 4 settimane con l'AI", if (AiKeys.ready(this).isEmpty()) "Serve la chiave di Groq, Gemini, NVIDIA o OpenRouter" else "Su misura con età, peso, test di forma, attrezzi e spazio") { aiProgramDialog { render() } }
             val optsLine = listOfNotNull(
                 p.equip.orEmpty().takeIf { it.isNotEmpty() }?.joinToString(", ") { MoveInfos.EQUIPMENT[it]?.substringBefore(" (")?.lowercase() ?: it } ?: "corpo libero",
                 MoveInfos.SPACES[p.space.coerceIn(0, 2)].lowercase(),
@@ -233,7 +265,7 @@ fun MainActivity.openCoach() {
             })
             if (bodyInfo.age == null || bodyInfo.bmi == null) hintLabel(body, "Inserisci età, altezza e peso in «Fabbisogno»: il coach adatta il programma anche a questi.")
             sectionLabel(body, "CHIEDI AL COACH")
-            listRow(body, "✨", "Scrivi al coach", if (AiKeys.ready(this).isEmpty()) "Con Gemini, Groq o NVIDIA: aggiungi la tua chiave" else "«Ho 15 minuti e mi fanno male le ginocchia…»") { openCoachChat() }
+            listRow(body, "✨", "Scrivi al coach", if (AiKeys.ready(this).isEmpty()) "Con Gemini, Groq, NVIDIA o OpenRouter: aggiungi la tua chiave" else "«Ho 15 minuti e mi fanno male le ginocchia…»") { openCoachChat() }
             sectionLabel(body, "LA TUA SETTIMANA")
             week.forEach { d ->
                 val name = d.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ITALIAN).replaceFirstChar { it.uppercase() }
@@ -429,59 +461,8 @@ fun MainActivity.openCoachChat() {
     }
 }
 
-/** Impostazioni della chat: servizio preferito, chiavi (nascoste), modelli, cosa mandare. */
-fun MainActivity.aiSettings(done: () -> Unit) {
-    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(4)) }
-    box.addView(TextView(this).apply {
-        text = "Incolla la chiave di uno o più servizi. Si prova prima quello scelto; se non risponde (o hai finito il limite gratuito) si passa al successivo.\nLe chiavi restano su questo telefono: non vanno nei backup né nel file esportato."
-        textSize = 13f; setTextColor(col(R.color.muted)); setPadding(0, 0, 0, dp(8))
-    })
-    var first = AiKeys.first(this)
-    val radios = android.widget.RadioGroup(this)
-    val fields = Coach.PROVIDERS.map { p ->
-        radios.addView(android.widget.RadioButton(this).apply { text = "Prima ${p.label}"; id = View.generateViewId(); tag = p.id; isChecked = p.id == first })
-        box.addView(TextView(this).apply { text = p.label; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); setPadding(0, dp(12), 0, 0) })
-        val key = field("Chiave (${p.keyHint})", AiKeys.key(this, p.id)).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; typeface = android.graphics.Typeface.MONOSPACE }
-        val model = field("Modello", AiKeys.model(this, p)).apply { textSize = 13f }
-        box.addView(key)
-        // il modello si sceglie dall'elenco che il servizio dà per questa chiave
-        box.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(model, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(MaterialButton(this@aiSettings, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = "Scegli"; isAllCaps = false
-                setOnClickListener {
-                    val k = key.text.toString().trim()
-                    if (k.isBlank()) { toast("Prima incolla la chiave di ${p.label}"); return@setOnClickListener }
-                    text = "…"; isEnabled = false
-                    io.execute {
-                        val r = CoachAi.models(p, k)
-                        runOnUiThread {
-                            text = "Scegli"; isEnabled = true
-                            r.onSuccess { list ->
-                                if (list.isEmpty()) toast("Nessun modello trovato")
-                                else MaterialAlertDialogBuilder(this@aiSettings).setTitle("Modelli di ${p.label}")
-                                    .setSingleChoiceItems(list.toTypedArray(), list.indexOf(model.text.toString().trim())) { d, w -> model.setText(list[w]); d.dismiss() }.show()
-                            }.onFailure { e -> MaterialAlertDialogBuilder(this@aiSettings).setTitle("Non riesco a leggere i modelli").setMessage(e.message).setPositiveButton("Ok", null).show() }
-                        }
-                    }
-                }
-            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
-        })
-        Triple(p, key, model)
-    }
-    box.addView(TextView(this).apply { text = "SERVIZIO DA PROVARE PRIMA"; textSize = 12f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.muted)); setPadding(0, dp(14), 0, dp(2)) })
-    box.addView(radios)
-    radios.setOnCheckedChangeListener { g, id -> first = g.findViewById<View>(id)?.tag as? String ?: first }
-    val profile = android.widget.CheckBox(this).apply { text = "Manda anche età, sesso, altezza e peso (risposte più precise)"; isChecked = AiKeys.sendProfile(this@aiSettings) }
-    box.addView(profile)
-    box.addView(TextView(this).apply { text = "Al coach vanno solo allenamenti, passi e sonno (e i dati sopra, se lo scegli). Mai farmaci, visite, referti o scheda d'emergenza."; textSize = 12f; setTextColor(col(R.color.muted)); setPadding(0, dp(6), 0, 0) })
-    MaterialAlertDialogBuilder(this).setTitle("Coach AI").setView(android.widget.ScrollView(this).apply { addView(box) })
-        .setPositiveButton("Salva") { _, _ ->
-            fields.forEach { (p, k, m) -> AiKeys.save(this, p.id, k.text.toString(), m.text.toString()) }
-            AiKeys.setFirst(this, first); AiKeys.setSendProfile(this, profile.isChecked); done()
-        }.setNegativeButton("Annulla", null).show()
-}
+/** Apre le impostazioni dell'AI (la schermata sta in AiSettingsUi.kt). Si apre dopo che la schermata corrente è finita, così non finisce sotto. */
+fun MainActivity.aiSettings(done: () -> Unit) { window.decorView.post { openAiSettings(done) } }
 
 // ======================= contro il tempo =======================
 

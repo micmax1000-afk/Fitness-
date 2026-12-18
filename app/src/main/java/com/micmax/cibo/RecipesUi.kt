@@ -33,8 +33,8 @@ fun MainActivity.openRecipes() {
             }
             listRow(body, "🌐", "Salva da un altro sito", "Apri la pagina di una ricetta e tocca «Salva ricetta»") { openRecipeWeb("https://www.google.com/search?q=" + java.net.URLEncoder.encode("ricetta", "UTF-8")) }
             listRow(body, "✏️", "Scrivila tu", "Titolo, ingredienti e passaggi") { editRecipe(null) }
-            listRow(body, "✨", "Crea con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq, Gemini o NVIDIA" else "Ricette veloci in base a calorie, obiettivo e preferenze") { createRecipeWithAI() }
-            listRow(body, "📅", "Menu della settimana con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq, Gemini o NVIDIA" else "Genera pranzi e cene bilanciati per i tuoi obiettivi") { generateWeeklyMenuAI() }
+            listRow(body, "✨", "Crea con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq, Gemini, NVIDIA o OpenRouter" else "Ricette veloci in base a calorie, obiettivo e preferenze") { createRecipeWithAI() }
+            listRow(body, "📅", "Menu della settimana con AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq, Gemini, NVIDIA o OpenRouter" else "Genera pranzi e cene bilanciati per i tuoi obiettivi") { generateWeeklyMenuAI() }
             if (list.isEmpty()) { emptyState(body, "🍳", "Ancora nessuna ricetta", "Salvale da Giallo Zafferano o da altri siti, oppure scrivile tu (in alto). Quelle di Web Launcher si portano qui dalle impostazioni → «Importa»."); return }
             sectionLabel(body, "LE MIE RICETTE · ${list.size}")
             list.forEach { r ->
@@ -249,7 +249,7 @@ private fun MainActivity.shareList() {
 
 fun MainActivity.createRecipeWithAI() {
     if (AiKeys.ready(this).isEmpty()) {
-        toast("Aggiungi la chiave di Groq, Gemini o NVIDIA nelle impostazioni del coach")
+        aiSettings { refreshTop() }
         return
     }
     val target = Food.targets(this)
@@ -299,7 +299,7 @@ Per ogni ricetta indica anche una stima di proteine, carboidrati e grassi in gra
 Rispondi SOLO con un array JSON valido di 3 oggetti, niente altro testo:
 [{"titolo":"Nome","porzioni":"2","tempo":"20 min","kcal":$kcal,"protein":25,"carbs":40,"fat":15,"ingredienti":["200 g pasta","2 uova"],"passaggi":["Cuoci la pasta","Prepara il condimento"]}]"""
     val history = listOf("user" to system)
-    val text = CoachAi.ask(this, history, maxTokens = 1400).getOrThrow()
+    val text = CoachAi.ask(this, history, maxTokens = 1400, area = AiArea.FOOD).getOrThrow()
     val arrText = Regex("""\[[\s\S]*\]""").find(text)?.value ?: error("formato non valido")
     val arr = org.json.JSONArray(arrText)
     return (0 until arr.length()).mapNotNull { i ->
@@ -373,7 +373,7 @@ private fun MainActivity.pickMenuSlotFor(r: Recipe) {
 
 fun MainActivity.generateWeeklyMenuAI() {
     if (AiKeys.ready(this).isEmpty()) {
-        toast("Aggiungi la chiave di Groq, Gemini o NVIDIA nelle impostazioni del coach")
+        aiSettings { refreshTop() }
         return
     }
     val target = Food.targets(this)?.kcal ?: 1800
@@ -404,7 +404,7 @@ Obiettivo: $goal. Ogni pasto circa $mealKcal kcal. Varia proteine, verdure e car
 Rispondi SOLO con un array JSON di 14 oggetti in ordine: Lun pranzo, Lun cena, Mar pranzo, ... Dom cena.
 Ogni oggetto: {"giorno":"Lunedì","pasto":"pranzo","titolo":"Nome","porzioni":"2","tempo":"25 min","ingredienti":["..."],"passaggi":["..."]}
 Niente altro testo."""
-    val text = CoachAi.ask(this, listOf("user" to system), maxTokens = 2200).getOrThrow()
+    val text = CoachAi.ask(this, listOf("user" to system), maxTokens = 2200, area = AiArea.FOOD).getOrThrow()
     val arrText = Regex("""\[[\s\S]*\]""").find(text)?.value ?: error("formato non valido")
     val arr = org.json.JSONArray(arrText)
     val menu = Plan.menu(this).toMutableMap()
@@ -429,7 +429,7 @@ Niente altro testo."""
 
 fun MainActivity.adaptRecipeWithAI(r: Recipe) {
     if (AiKeys.ready(this).isEmpty()) {
-        toast("Aggiungi la chiave di Groq, Gemini o NVIDIA nelle impostazioni del coach")
+        aiSettings { refreshTop() }
         return
     }
     val opts = arrayOf("Meno calorie", "Più proteine", "Versione più veloce", "Vegetariana", "Più semplice / meno ingredienti")
@@ -461,7 +461,7 @@ Richiesta: $change.
 Mantieni la ricetta semplice, veloce e con ingredienti facili.
 Rispondi SOLO con JSON:
 {"titolo":"Nome (adattata)","porzioni":"${r.servings}","tempo":"${r.time}","ingredienti":["..."],"passaggi":["..."]}"""
-    val text = CoachAi.ask(this, listOf("user" to system), maxTokens = 800).getOrThrow()
+    val text = CoachAi.ask(this, listOf("user" to system), maxTokens = 800, area = AiArea.FOOD).getOrThrow()
     val json = Regex("""\{[\s\S]*\}""").find(text)?.value ?: error("formato non valido")
     val o = org.json.JSONObject(json)
     val ings = o.optJSONArray("ingredienti")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
