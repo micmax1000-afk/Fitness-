@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = System.getenv("CIBO_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "1.6.0"
+        versionName = "1.7.0"
         resourceConfigurations += listOf("it", "en")
     }
 
@@ -56,6 +56,7 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.activity:activity-ktx:1.8.2")
     implementation("com.google.code.gson:gson:2.10.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")   // controllo aggiornamenti ogni 12 ore
     implementation("androidx.health.connect:connect-client:1.1.0-alpha07")   // passi, sonno e allenamenti dell'orologio (solo lettura)
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")   // codice a barre
     testImplementation("junit:junit:4.13.2")

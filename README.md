@@ -25,6 +25,7 @@ App Android per il cibo, la cucina e la salute: i dati restano sul telefono. L'u
 - **Home «Oggi»** con tre anelli (calorie, acqua, passi), sonno, allenamenti della settimana e farmaci da prendere
 - **Tema** chiaro, scuro o come il telefono; icone disegnate dall'app, uguali su tutti i telefoni
 - **Esporta / Importa**: un file con tutto. «Importa» legge anche i dati di Web Launcher (stessi nomi dei campi)
+- **Aggiornamenti dall'app**: controllo manuale in Impostazioni e avviso automatico ogni 12 ore delle nuove versioni pubblicate su GitHub (le versioni «prova» sono escluse)
 
 ## Costruzione
 

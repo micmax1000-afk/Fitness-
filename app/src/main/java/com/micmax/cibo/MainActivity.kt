@@ -141,6 +141,7 @@ class MainActivity : AppCompatActivity() {
         host = FrameLayout(this).apply { setBackgroundColor(col(R.color.bg)) }
         setContentView(host)
         push(buildHome())
+        Updater.schedule(this)   // controllo aggiornamenti ogni 12 ore (se l'interruttore è attivo)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (stack.lastOrNull()?.back?.invoke() == true) return
@@ -331,6 +332,7 @@ class MainActivity : AppCompatActivity() {
                 listRow(body, "📤", "Esporta i miei dati", "Un file con tutto: per una copia o per cambiare telefono") {
                     shareFile("cibo-e-ricette.json", "application/json", Backup.export(this), "Esporta i dati")
                 }
+                addUpdateSettings(body)
                 sectionLabel(body, "INFO")
                 hintLabel(body, "I prodotti vengono da Open Food Facts (gratuito, fatto dagli utenti): controlla sempre l'etichetta. Le calorie e i fabbisogni sono stime: per patologie, gravidanza o obiettivi importanti chiedi al medico.")
             }
@@ -365,6 +367,11 @@ class MainActivity : AppCompatActivity() {
     // ---------- da altre app e prove automatiche ----------
     private fun handleIntent(i: Intent?) {
         i ?: return
+        if (i.getBooleanExtra(Updater.EXTRA_UPDATE, false)) {
+            i.removeExtra(Updater.EXTRA_UPDATE)
+            checkForUpdate(manual = true)
+            return
+        }
         if (i.action == Intent.ACTION_SEND && i.type == "text/plain") {
             val t = i.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
             i.action = null
