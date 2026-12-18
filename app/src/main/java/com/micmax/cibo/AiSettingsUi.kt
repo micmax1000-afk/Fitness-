@@ -19,7 +19,7 @@ private fun keyPage(id: String) = when (id) {
 /** Cosa fa ogni servizio, in una riga. */
 private fun providerNote(id: String) = when (id) {
     "groq" -> "Veloce, piano gratuito. Per coach, ricette, menu ed esercizi."
-    "gemini" -> "Piano gratuito. Legge anche la foto del pasto."
+    "gemini" -> "Piano gratuito. Serve anche per la foto del pasto."
     "nvidia" -> "API NVIDIA (integrate.api.nvidia.com). Crediti gratuiti. Per coach, ricette, menu ed esercizi."
     else -> "API OpenRouter: tanti modelli con una sola chiave, anche gratuiti."
 }
@@ -130,7 +130,7 @@ fun MainActivity.openAiSettings(done: () -> Unit = {}) {
         sectionLabel(body, "COSA SI MANDA")
         val profile = android.widget.CheckBox(this).apply { text = "Fitness: manda anche età, sesso, altezza e peso (risposte più precise)"; isChecked = AiKeys.sendProfile(this@openAiSettings); setTextColor(col(R.color.text)) }
         body.addView(profile)
-        hintLabel(body, "Fitness (coach, esercizi, programma): allenamenti, passi e sonno.\nCibo (ricette, menu): allergeni da evitare, obiettivo e calorie del giorno, e le tue preferenze.\nFoto del pasto: la foto va al primo servizio con la chiave che sa leggere le immagini (Gemini, Groq, NVIDIA o OpenRouter). Se non risponde, si prova il successivo.\nMai farmaci, visite, referti o scheda d'emergenza.")
+        hintLabel(body, "Fitness (coach, esercizi, programma): allenamenti, passi e sonno.\nCibo (ricette, menu): allergeni da evitare, obiettivo e calorie del giorno, e le tue preferenze.\nFoto del pasto: la foto va a Gemini.\nMai farmaci, visite, referti o scheda d'emergenza.")
 
         body.addView(primaryButton("Salva") {
             fields.forEach { (p, k, m) -> AiKeys.save(this, p.id, k.text.toString(), m.text.toString()) }
