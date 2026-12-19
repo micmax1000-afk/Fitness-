@@ -47,10 +47,11 @@ fun MainActivity.openBody(startType: String = "peso") {
             Health.TYPES.forEach { (k, v) ->
                 val active = k == type
                 tabs.addView(TextView(this).apply {
-                    text = v.first; textSize = 13f; setTextColor(if (active) col(R.color.onaccent) else col(R.color.text)); setPadding(dp(12), dp(7), dp(12), dp(7))
-                    background = roundBg(if (active) col(R.color.accent) else col(R.color.card), 16, if (active) col(R.color.accent) else col(R.color.stroke))
+                    text = v.first; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(if (active) col(R.color.onaccent) else col(R.color.text)); setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = roundBg(if (active) col(R.color.accent) else col(R.color.card), Design.RADIUS_PILL, if (active) col(R.color.accent) else col(R.color.stroke))
                     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) }
-                    setOnClickListener { type = k; render() }
+                    minimumHeight = dp(Design.TOUCH_MIN); contentDescription = v.first
+                    pressable(Design.RADIUS_PILL); setOnClickListener { type = k; render() }
                 })
             }
             body.removeAllViews()
@@ -95,7 +96,7 @@ fun MainActivity.openBody(startType: String = "peso") {
                     TimePickerDialog(this@openBody, { _, h, m ->
                         val t = "%02d:%02d".format(h, m)
                         Reminders.add(this@openBody, "Misurare: ${label.substringAfter(' ').lowercase()}", Meds.nextAt(t), "day", "body")
-                        toast("⏰ Ogni giorno alle $t")
+                        toast("Ogni giorno alle $t")
                     }, 8, 0, true).show()
                 }
             })
@@ -127,7 +128,7 @@ fun MainActivity.openMeds() {
                     add(if (m.stock <= 0 && m.times.isNotEmpty()) "⚠️ finito" else "${m.stock} rimaste" + if (m.times.isNotEmpty()) " (~${Meds.daysLeft(m)} giorni)" else "")
                 }.joinToString(" · ")
                 listRow(body, if (low) "⚠️" else "💊", m.name, sub) {
-                    MaterialAlertDialogBuilder(this).setTitle(m.name).setItems(arrayOf("✅ Ho preso la dose", "Modifica", "Elimina")) { _, w ->
+                    MaterialAlertDialogBuilder(this).setTitle(m.name).setItems(arrayOf("Ho preso la dose", "Modifica", "Elimina")) { _, w ->
                         when (w) {
                             0 -> { Meds.markTaken(this, m.id); toast("Segnato. Restano ${(m.stock - m.perDose).coerceAtLeast(0)}"); render() }
                             1 -> editMed(m) { render() }
@@ -203,7 +204,7 @@ private fun MainActivity.editVisit(v: Visit?, done: () -> Unit) {
             if (title.text.toString().isBlank()) return@setPositiveButton toast("Scrivi che visita è")
             ensureNotificationPermission()
             Visits.upsert(this, Visit(v?.id ?: Visits.newId(), title.text.toString().trim(), at, place.text.toString().trim(), note.text.toString().trim()))
-            toast("🩺 Salvata, con promemoria"); done()
+            toast("Salvata, con promemoria"); done()
         }.setNegativeButton("Annulla", null).show()
 }
 
@@ -281,7 +282,7 @@ fun MainActivity.openReport() {
 fun writeReportPdf(data: Report.Data, out: File) {
     val doc = PdfDocument()
     val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 20f; isFakeBoldText = true }
-    val head = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f; isFakeBoldText = true; color = 0xFF2EA66A.toInt() }
+    val head = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f; isFakeBoldText = true; color = 0xFF0B84E5.toInt() } // blu primario (token)
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f }
     var n = 1; var page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, n).create()); var y = 60f
     fun newPage() { doc.finishPage(page); n++; page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, n).create()); y = 50f }

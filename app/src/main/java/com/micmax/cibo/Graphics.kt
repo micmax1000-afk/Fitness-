@@ -72,7 +72,7 @@ private fun withAlpha(c: Int, a: Int) = (c and 0x00FFFFFF) or (a shl 24)
 
 /**
  * L'icona dentro il suo riquadro tondo: disegnata se è nel set dell'app, altrimenti l'emoji com'è.
- * [boxDp] lato del riquadro, [onAccent] = icona chiara su fondo pieno (pulsanti verdi).
+ * [boxDp] lato del riquadro, [onAccent] = icona chiara su fondo pieno (pulsante primario blu).
  */
 fun Context.iconBox(emoji: String, boxDp: Int, onAccent: Boolean = false): View {
     val color = if (onAccent) col(R.color.onaccent) else Icons.tint(emoji) ?: col(R.color.accent)
@@ -86,6 +86,33 @@ fun Context.iconBox(emoji: String, boxDp: Int, onAccent: Boolean = false): View 
     else box.addView(TextView(this).apply { text = emoji; textSize = boxDp * 0.45f; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(-1, -1))
     return box
 }
+
+/** La stessa icona disegnata, come Drawable: serve per l'icona dei dialoghi (setIcon), niente emoji nel titolo. */
+class IconDrawable(private val emoji: String, private val color: Int, private val sizePx: Int) : android.graphics.drawable.Drawable() {
+    private val path = Icons.PATHS[Icons.key(emoji)]?.let { IconView.buildPath(it) }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; this.color = color
+    }
+    override fun draw(cv: Canvas) {
+        val p = path ?: return
+        val b = bounds; val s = minOf(b.width(), b.height()).toFloat(); if (s <= 0) return
+        val k = s / 24f
+        val scaled = Path(); val m = android.graphics.Matrix()
+        m.setScale(k, k); m.postTranslate(b.left + (b.width() - s) / 2, b.top + (b.height() - s) / 2)
+        p.transform(m, scaled)
+        paint.strokeWidth = 1.8f * k
+        cv.drawPath(scaled, paint)
+    }
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) { paint.colorFilter = cf }
+    @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+    override fun getIntrinsicWidth() = sizePx
+    override fun getIntrinsicHeight() = sizePx
+}
+
+/** Icona per un dialogo: disegnata come le altre, nel colore semantico dell'icona o nel blu primario. */
+fun Context.dialogIcon(emoji: String): android.graphics.drawable.Drawable =
+    IconDrawable(emoji, Icons.tint(emoji) ?: col(R.color.primary), dp(28))
 
 /** Un'icona colorata senza riquadro (home Fitness e barra in basso). */
 fun Context.plainIcon(emoji: String, sizeDp: Int, color: Int): View =
@@ -124,16 +151,19 @@ class RingView(c: Context) : View(c) {
 fun Context.ringStat(label: String, value: String, sub: String?, progress: Double, color: Int, sizeDp: Int = 92, onClick: (() -> Unit)? = null): LinearLayout =
     LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-        if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
+        if (onClick != null) {
+            contentDescription = "$label: $value" + (sub?.let { " $it" } ?: "")
+            minimumHeight = dp(Design.TOUCH_MIN); pressable(); setOnClickListener { onClick() }
+        }
         val frame = FrameLayout(this@ringStat)
         frame.addView(RingView(this@ringStat).apply { this.progress = progress; this.color = color }, FrameLayout.LayoutParams(-1, -1))
         frame.addView(LinearLayout(this@ringStat).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            addView(TextView(this@ringStat).apply { text = value; textSize = if (value.length > 5) 15f else 18f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); gravity = Gravity.CENTER })
-            if (sub != null) addView(TextView(this@ringStat).apply { text = sub; textSize = 10.5f; setTextColor(col(R.color.muted)); gravity = Gravity.CENTER })
+            addView(TextView(this@ringStat).apply { text = value; textSize = if (value.length > 5) Design.TEXT_TITLE else Design.TEXT_HEADING; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); gravity = Gravity.CENTER })
+            if (sub != null) addView(TextView(this@ringStat).apply { text = sub; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); gravity = Gravity.CENTER })
         }, FrameLayout.LayoutParams(-1, -1))
         addView(frame, LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)))
-        addView(TextView(this@ringStat).apply { text = label; textSize = 13f; setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
+        addView(TextView(this@ringStat).apply { text = label; textSize = Design.TEXT_BODY; setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
     }
 
 // ======================= coriandoli =======================
@@ -186,8 +216,8 @@ fun Context.emptyState(parent: LinearLayout, emoji: String, title: String, text:
     parent.addView(LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(20), dp(28), dp(20), dp(12))
         addView(iconBox(emoji, 96).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL })
-        addView(TextView(this@emptyState).apply { this.text = title; textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(6)) })
-        addView(TextView(this@emptyState).apply { this.text = text; textSize = 14f; setTextColor(col(R.color.muted)); gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) })
+        addView(TextView(this@emptyState).apply { this.text = title; textSize = Design.TEXT_HEADING; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(6)) })
+        addView(TextView(this@emptyState).apply { this.text = text; textSize = Design.TEXT_BODY; setTextColor(col(R.color.muted)); gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) })
         if (button != null && onClick != null) addView(primaryButton(button, onClick).apply { (layoutParams as LinearLayout.LayoutParams).apply { width = -2; topMargin = dp(18); gravity = Gravity.CENTER_HORIZONTAL }; setPadding(dp(28), dp(13), dp(28), dp(13)) })
     }, LinearLayout.LayoutParams(-1, -2))
 }

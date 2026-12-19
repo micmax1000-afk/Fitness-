@@ -48,7 +48,7 @@ fun MainActivity.openRecipes() {
 }
 
 private fun MainActivity.recipeMenu(r: Recipe) {
-    MaterialAlertDialogBuilder(this).setTitle(r.title).setItems(arrayOf("Apri", "Modifica", "✨ Adatta con AI", "Elimina")) { _, w ->
+    MaterialAlertDialogBuilder(this).setTitle(r.title).setItems(arrayOf("Apri", "Modifica", "Adatta con AI", "Elimina")) { _, w ->
         when (w) {
             0 -> showRecipe(r)
             1 -> editRecipe(r)
@@ -91,13 +91,13 @@ fun MainActivity.showRecipe(r: Recipe) {
             textSize = 14f; setTextColor(col(R.color.muted)); setPadding(dp(8), 0, dp(8), dp(8))
         })
         val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(6), 0, dp(6), 0) }
-        btns.addView(MaterialButton(this).apply { text = "👨‍🍳 Modalità cucina"; isAllCaps = false; layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) }; setOnClickListener { cookingMode(r) } })
+        btns.addView(MaterialButton(this).apply { text = "Modalità cucina"; isAllCaps = false; layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) }; setOnClickListener { cookingMode(r) } })
         btns.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "🛒 Alla lista"; isAllCaps = false; layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             setOnClickListener {
                 val checked = BooleanArray(r.ingredients.size) { true }
                 MaterialAlertDialogBuilder(this@showRecipe).setTitle("Cosa ti manca?").setMultiChoiceItems(r.ingredients.toTypedArray(), checked) { _, i, c -> checked[i] = c }
-                    .setPositiveButton("Aggiungi") { _, _ -> toast("🛒 Aggiunte ${Plan.addToShopping(this@showRecipe, r.ingredients.filterIndexed { i, _ -> checked[i] })} voci alla spesa") }.setNegativeButton("Annulla", null).show()
+                    .setPositiveButton("Aggiungi") { _, _ -> toast("Aggiunte ${Plan.addToShopping(this@showRecipe, r.ingredients.filterIndexed { i, _ -> checked[i] })} voci alla spesa") }.setNegativeButton("Annulla", null).show()
             }
         })
         body.addView(btns)
@@ -127,8 +127,8 @@ fun MainActivity.cookingMode(r: Recipe) {
         text = label; textSize = 20f; isAllCaps = false; layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f).apply { setMargins(dp(4), 0, dp(4), 0) }; setOnClickListener { on() }
     })
     big("‹ Indietro") { if (step > 0) { step--; show() } }
-    big("🔊") { speak(r.steps[step]) }
-    big("Avanti ›") { if (step < r.steps.lastIndex) { step++; show() } else { stopSpeaking(); dialog.dismiss(); toast("Buon appetito! 🍽") } }
+    big("Leggi") { speak(r.steps[step]) }
+    big("Avanti ›") { if (step < r.steps.lastIndex) { step++; show() } else { stopSpeaking(); dialog.dismiss(); toast("Buon appetito!") } }
     root.addView(counter); root.addView(scroll); root.addView(nav)
     dialog.setContentView(root)
     dialog.window?.apply { setLayout(-1, -1); addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
@@ -167,7 +167,7 @@ fun MainActivity.openRecipeWeb(startUrl: String) {
 // ======================= Menu della settimana =======================
 
 fun MainActivity.openMenu() {
-    openScreen("Menu della settimana", "🛒 Spesa", { menuToShopping() }) { body, scr ->
+    openScreen("Menu della settimana", "Spesa", { menuToShopping() }, actionDesc = "Manda il menu alla lista della spesa") { body, scr ->
         fun render() {
             body.removeAllViews()
             val menu = Plan.menu(this); val recipes = Recipes.load(this)
@@ -198,7 +198,7 @@ private fun MainActivity.menuToShopping() {
     val used = menu.values.distinct().mapNotNull { id -> recipes.firstOrNull { it.id == id } }
     if (used.isEmpty()) { toast("Il menu è vuoto"); return }
     val n = Plan.addToShopping(this, used.flatMap { it.ingredients })
-    toast("🛒 Aggiunte $n voci alla spesa"); openShopping()
+    toast("Aggiunte $n voci alla spesa"); openShopping()
 }
 
 // ======================= Spesa =======================
@@ -240,7 +240,7 @@ private fun MainActivity.shareList() {
     val items = Plan.shopping(this).filter { !it.done }
     if (items.isEmpty()) { toast("Non c'è niente da condividere"); return }
     val text = "🛒 Lista della spesa\n" + items.joinToString("\n") { "☐ " + it.text }
-    MaterialAlertDialogBuilder(this).setTitle("Condividi la lista").setItems(arrayOf("📤 Con un'altra app (WhatsApp, note…)", "🌐 Con Web Launcher")) { _, w ->
+    MaterialAlertDialogBuilder(this).setTitle("Condividi la lista").setItems(arrayOf("Con un'altra app (WhatsApp, note…)", "Con Web Launcher")) { _, w ->
         if (w == 0) shareText(text) else shareText(text, "com.weblauncher.app")
     }.show()
 }
@@ -346,7 +346,7 @@ private fun MainActivity.afterRecipeSaved(r: Recipe) {
                 0 -> pickMenuSlotFor(r)
                 1 -> {
                     val n = Plan.addToShopping(this, r.ingredients.filter { !it.startsWith("Stima:") })
-                    toast("🛒 Aggiunte $n voci alla spesa")
+                    toast("Aggiunte $n voci alla spesa")
                 }
             }
         }.show()

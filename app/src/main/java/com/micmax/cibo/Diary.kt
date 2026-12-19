@@ -99,7 +99,7 @@ private fun MainActivity.addProductDialog(p: OpenFoodFacts.Product, done: () -> 
     MaterialAlertDialogBuilder(this).setTitle("Aggiungi al diario").setMessage(p.name).setView(box)
         .setPositiveButton("Aggiungi") { _, _ ->
             val g = Calc.num(grams.text.toString()) ?: return@setPositiveButton toast("Scrivi i grammi")
-            Food.add(this, Food.fromProduct(p, g, Food.mealNow())); toast("🍽 Aggiunto: ${(p.kcal100 * g / 100).toInt()} kcal")
+            Food.add(this, Food.fromProduct(p, g, Food.mealNow())); toast("Aggiunto: ${(p.kcal100 * g / 100).toInt()} kcal")
             done()
         }.setNegativeButton("Annulla", null).show()
 }
@@ -124,7 +124,7 @@ fun MainActivity.addFoodDialog(prefill: FoodEntry?) {
         if (name.text.toString().isBlank() || k == null) { toast("Scrivi cosa hai mangiato e le calorie"); return@setPositiveButton }
         Food.add(this, FoodEntry(UUID.randomUUID().toString(), System.currentTimeMillis(), meal, name.text.toString().trim(), k,
             Calc.num(prot.text.toString()) ?: 0.0, Calc.num(carb.text.toString()) ?: 0.0, Calc.num(fat.text.toString()) ?: 0.0, prefill?.grams ?: 0.0))
-        toast("🍽 Aggiunto"); refreshTop()
+        toast("Aggiunto"); refreshTop()
     }.setNegativeButton("Annulla", null).show()
 }
 
@@ -139,7 +139,7 @@ fun MainActivity.openDiary() {
             val tot = Food.totals(entries)
             val target = Food.targets(this)
             val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            fun navBtn(t: String, delta: Int) = TextView(this).apply { text = t; textSize = 24f; setTextColor(col(R.color.text)); setPadding(dp(16), dp(4), dp(16), dp(4)); setOnClickListener { dayOffset += delta; render() } }
+            fun navBtn(t: String, delta: Int) = TextView(this).apply { text = t; textSize = 24f; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(dp(16), dp(4), dp(16), dp(4)); minimumWidth = dp(Design.TOUCH_MIN); minimumHeight = dp(Design.TOUCH_MIN); contentDescription = if (delta < 0) "Giorno precedente" else "Giorno successivo"; pressable(Design.RADIUS_PILL); setOnClickListener { dayOffset += delta; render() } }
             nav.addView(navBtn("‹", -1))
             nav.addView(TextView(this).apply {
                 text = if (dayOffset == 0) "Oggi" else if (dayOffset == -1) "Ieri" else SimpleDateFormat("EEEE d MMMM", Locale.ITALIAN).format(cal.time).replaceFirstChar { it.uppercase() }
@@ -151,7 +151,7 @@ fun MainActivity.openDiary() {
                 text = "${tot.kcal.toInt()}" + (target?.let { " / ${it.kcal} kcal" } ?: " kcal"); textSize = 30f; setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(if (target != null && tot.kcal > target.kcal * 1.1) RED else col(R.color.text)); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0)
             })
-            if (target != null) body.addView(progressBar(tot.kcal / target.kcal, if (tot.kcal > target.kcal * 1.1) RED else if (tot.kcal > target.kcal * 0.9) AMBER else GREEN))
+            if (target != null) body.addView(progressBar(tot.kcal / target.kcal, if (tot.kcal > target.kcal * 1.1) RED else if (tot.kcal > target.kcal * 0.9) AMBER else col(R.color.primary)))
             body.addView(statRow(
                 Triple("Proteine", "${tot.protein.toInt()} g", target?.let { "di ${it.proteinG}" }),
                 Triple("Carboidrati", "${tot.carbs.toInt()} g", target?.let { "di ${it.carbG}" }),
@@ -213,7 +213,7 @@ fun MainActivity.openWater() {
             val remOn = Food.waterReminders(this)
             listRow(body, if (remOn) "🔔" else "🔕", if (remOn) "Promemoria attivi" else "Promemoria per bere", if (remOn) "Alle 10, 12:30, 15, 17:30 e 20: tocca per spegnerli" else "5 promemoria al giorno, dalle 10 alle 20") {
                 if (!remOn) ensureNotificationPermission()
-                Food.setWaterReminders(this, !remOn); toast(if (!remOn) "🔔 Promemoria per bere attivi" else "Promemoria spenti"); render()
+                Food.setWaterReminders(this, !remOn); toast(if (!remOn) "Promemoria per bere attivi" else "Promemoria spenti"); render()
             }
             listRow(body, "🥛", "Dimensione del bicchiere", "$glass ml") {
                 val sizes = intArrayOf(150, 200, 250, 300, 330)
@@ -314,13 +314,14 @@ private fun MainActivity.showMealEstimate(est: MealEstimate) {
         buttons.forEachIndexed { i, b ->
             val on = factors[i].first == mult
             b.setTextColor(if (on) col(R.color.onaccent) else col(R.color.text))
-            b.background = roundBg(if (on) col(R.color.accent) else col(R.color.card), 16, if (on) null else col(R.color.stroke))
+            b.background = roundBg(if (on) col(R.color.accent) else col(R.color.card), Design.RADIUS_PILL, if (on) null else col(R.color.stroke))
         }
     }
     factors.forEach { (f, label) ->
         val b = TextView(this).apply {
-            text = label; textSize = 15f; gravity = Gravity.CENTER; setPadding(dp(8), dp(10), dp(8), dp(10))
-            setOnClickListener { mult = f; paint() }
+            text = label; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setPadding(dp(8), dp(12), dp(8), dp(12))
+            minimumHeight = dp(Design.TOUCH_MIN); contentDescription = "Porzione $label"
+            pressable(); setOnClickListener { mult = f; paint() }
         }
         buttons += b
         row.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })

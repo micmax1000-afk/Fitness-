@@ -52,7 +52,7 @@ AQ=$(adb logcat -d -s CIBO_SELFTEST:* | grep -o 'ACQUA.*' | tail -1)
 echo "Acqua: $AQ"
 [ "$AQ" = "ACQUA accesi=5 ririaccesi=5 spenti=0" ] || { echo "::error::I promemoria per bere non tornano ($AQ)"; exit 1; }
 
-for a in steps sleep train plans runplan generator moves coach coachchat challenges challenge fittest moveinfo equip tabata acts hc body meds visits emergency report diary water calc recipes recipe cooking menu shopping settings web; do
+for a in homefitness homehealth homefood steps sleep train plans runplan generator moves coach coachchat challenges challenge fittest moveinfo equip tabata acts hc body meds visits emergency report diary water calc recipes recipe cooking menu shopping settings addmeal web; do
   start --es action $a
   shot "02-$a" 6
   alive || { echo "::error::L'app si e' chiusa nella schermata $a"; why; exit 1; }
@@ -62,6 +62,15 @@ for a in steps sleep train plans runplan generator moves coach coachchat challen
 done
 start
 shot 03-home-con-dati 4
+
+# tema scuro: la home deve restare leggibile anche di notte (1.9.0)
+adb shell cmd uimode night yes >/dev/null 2>&1 || true
+start --es action homefood
+shot 04-home-scuro 5
+alive || { echo "::error::L'app si e' chiusa in tema scuro"; why; exit 1; }
+adb shell cmd uimode night no >/dev/null 2>&1 || true
+start --es action homefood
+shot 05-home-chiaro 4
 
 adb shell monkey -p $PKG --throttle 150 --ignore-timeouts --pct-syskeys 0 --pct-appswitch 0 -s 7 300 >"$OUT/monkey.txt" 2>&1
 tail -3 "$OUT/monkey.txt"

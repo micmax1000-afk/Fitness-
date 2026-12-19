@@ -1,11 +1,22 @@
 <resources>
+    <!-- Token di design (1.9.0): blu primario ovunque, verde solo per successi/conferme. -->
     <color name="bg">#FFF4F6FB</color>
     <color name="card">#FFFFFFFF</color>
     <color name="text">#FF1D2A44</color>
-    <color name="muted">#FF6B7A96</color>
+    <color name="muted">#FF5B6B87</color>
     <color name="stroke">#FFD5DCEB</color>
-    <color name="accent">#FF2EA66A</color>
-    <color name="icbg">#FFE3F6EA</color>
-    <color name="track">#FFE7ECF5</color>
+    <color name="primary">#FF0B84E5</color>
+    <color name="primary_dark">#FF0A6ED1</color>
+    <color name="onprimary">#FFFFFFFF</color>
+    <!-- accent/onaccent/icbg: nomi storici, ora valgono il blu primario -->
+    <color name="accent">#FF0B84E5</color>
     <color name="onaccent">#FFFFFFFF</color>
+    <color name="icbg">#FFE3F0FD</color>
+    <color name="success">#FF16A34A</color>
+    <color name="warning">#FFD97706</color>
+    <color name="danger">#FFDC2626</color>
+    <color name="info">#FF0EA5E9</color>
+    <color name="ai">#FF7C3AED</color>
+    <color name="ai_bg">#FFE9E2FF</color>
+    <color name="track">#FFE7ECF5</color>
 </resources>
