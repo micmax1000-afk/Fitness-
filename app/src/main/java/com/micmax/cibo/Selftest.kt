@@ -68,6 +68,8 @@ object Selftest {
                 "shopping" -> a.openShopping()
                 "web" -> a.openRecipeWeb("https://www.giallozafferano.it/")
                 "settings" -> a.openSettings()
+                "reminderslist" -> a.openReminders()
+                "startworkout" -> a.startWorkout()
                 "addmeal" -> a.addMealMenu()
                 "homefitness" -> a.showHomeTab(1)
                 "homehealth" -> a.showHomeTab(2)

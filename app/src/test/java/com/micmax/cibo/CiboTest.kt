@@ -405,6 +405,42 @@ class TrainingTest {
         assertTrue(food.contains("solo con JSON"))
     }
 
+    @Test fun draftsRoundTripAndExpiry() {
+        val fields = mapOf("nome" to "Squat", "esercizi" to "Squat 3x12 riposo 45")
+        val back = Drafts.decode(Drafts.encode(fields, 1000L))!!
+        assertEquals(fields, back.fields); assertEquals(1000L, back.at)
+        assertNull(Drafts.decode(null)); assertNull(Drafts.decode("non json"))
+        // fresca entro 30 giorni, scaduta dopo; tutta vuota = niente bozza
+        assertNotNull(Drafts.fresh(back, 1000L + Drafts.MAX_AGE_MS))
+        assertNull(Drafts.fresh(back, 1000L + Drafts.MAX_AGE_MS + 1))
+        assertNull(Drafts.fresh(Drafts.Draft(1000L, mapOf("nome" to "  ")), 2000L))
+        assertFalse(Drafts.dirty(fields, fields))
+        assertTrue(Drafts.dirty(fields, fields + ("nome" to "Plank")))
+        assertTrue(Drafts.dirty(mapOf("nome" to ""), mapOf("nome" to "x")))
+        assertFalse(Drafts.dirty(emptyMap(), mapOf("nome" to "")))
+    }
+
+    @Test fun startWorkoutChoice() {
+        assertEquals(StartChoice.Kind.QUICK, StartChoice.decide(hasCoach = false, restDay = false, hasChallenge = false))
+        assertEquals(StartChoice.Kind.QUICK, StartChoice.decide(hasCoach = false, restDay = true, hasChallenge = true))
+        assertEquals(StartChoice.Kind.COACH_PLAN, StartChoice.decide(hasCoach = true, restDay = false, hasChallenge = false))
+        assertEquals(StartChoice.Kind.CHALLENGE, StartChoice.decide(hasCoach = true, restDay = false, hasChallenge = true))
+        assertEquals(StartChoice.Kind.REST_QUICK, StartChoice.decide(hasCoach = true, restDay = true, hasChallenge = false))
+        assertEquals(StartChoice.Kind.REST_QUICK, StartChoice.decide(hasCoach = true, restDay = true, hasChallenge = true))
+    }
+
+    @Test fun remindersSortedByNext() {
+        val now = 1_700_000_000_000L; val h = 3_600_000L
+        val soon = Rem(1, "presto", now + h)
+        val later = Rem(2, "dopo", now + 5 * h)
+        val daily = Rem(3, "ogni giorno", now - 22 * h, "day")   // prossima tra ~2 ore
+        val past = Rem(4, "passato", now - h)
+        val sorted = sortedReminders(listOf(later, past, soon, daily), now)
+        assertEquals(listOf(1, 3, 2, 4), sorted.map { it.id })
+        assertTrue(reminderWhen(daily, now).startsWith("Ogni giorno alle"))
+        assertTrue(reminderWhen(past, now).contains("già passato"))
+    }
+
     @Test fun coachAnswerLength() {
         assertTrue(Coach.systemPrompt("x", 0).contains("massimo 4 righe"))
         assertTrue(Coach.systemPrompt("x", 1).contains("massimo 8 righe"))

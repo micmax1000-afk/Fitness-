@@ -39,7 +39,7 @@ fun MainActivity.openRecipes() {
             sectionLabel(body, "LE MIE RICETTE · ${list.size}")
             list.forEach { r ->
                 listRow(body, "🍳", r.title, listOf(r.time, r.servings.takeIf { it.isNotBlank() }?.let { "$it porzioni" }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "${r.ingredients.size} ingredienti" },
-                    onLong = { recipeMenu(r) }) { showRecipe(r) }
+                    onLong = { recipeMenu(r) }, onMenu = { recipeMenu(r) }) { showRecipe(r) }
             }
         }
         scr.refresh = { render() }
@@ -53,7 +53,10 @@ private fun MainActivity.recipeMenu(r: Recipe) {
             0 -> showRecipe(r)
             1 -> editRecipe(r)
             2 -> adaptRecipeWithAI(r)
-            3 -> MaterialAlertDialogBuilder(this).setTitle("Eliminare «${r.title}»?").setPositiveButton("Elimina") { _, _ -> Recipes.remove(this, r.id); refreshTop() }.setNegativeButton("Annulla", null).show()
+            3 -> MaterialAlertDialogBuilder(this).setTitle("Eliminare «${r.title}»?").setPositiveButton("Elimina") { _, _ ->
+                Recipes.remove(this, r.id); refreshTop()
+                undoBar("Ricetta eliminata: ${r.title}") { Recipes.add(this, r); refreshTop() }
+            }.setNegativeButton("Annulla", null).show()
         }
     }.show()
 }
@@ -61,19 +64,36 @@ private fun MainActivity.recipeMenu(r: Recipe) {
 /** Scrivere o modificare una ricetta: un ingrediente o un passaggio per riga. */
 fun MainActivity.editRecipe(r: Recipe?) {
     var save: () -> Unit = {}
-    openScreen(if (r == null) "Nuova ricetta" else "Modifica ricetta", "Salva", { save() }) { body, _ ->
+    openScreen(if (r == null) "Nuova ricetta" else "Modifica ricetta", "Salva", { save() }) { body, scr ->
         val title = field("Titolo", r?.title)
         val servings = field("Per quante persone", r?.servings, number = true)
         val time = field("Tempo (es. 30 min)", r?.time)
         val ing = field("Ingredienti: uno per riga", r?.ingredients?.joinToString("\n"), multiline = true)
         val steps = field("Procedimento: un passaggio per riga", r?.steps?.joinToString("\n"), multiline = true)
+        // bozza automatica (1.10.0): chiudere per sbaglio non perde il testo
+        val draft = DraftForm(this, if (r == null) "ricetta_nuova" else "ricetta_${r.id}",
+            listOf("titolo" to title, "porzioni" to servings, "tempo" to time, "ingredienti" to ing, "passaggi" to steps))
+        draftHint(body, draft.restored)
         listOf(title, servings, time, ing, steps).forEach { body.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
+        hintLabel(body, "La bozza si salva da sola mentre scrivi: se esci senza salvare, la ritrovi qui.")
         save = {
             if (title.text.toString().isBlank()) toast("Scrivi il titolo")
             else {
                 val n = Recipes.new(title.text.toString(), servings.text.toString(), time.text.toString(), ing.text.toString().lines(), steps.text.toString().lines(), r?.url.orEmpty(), r?.image)
                 Recipes.add(this, if (r != null) n.copy(id = r.id, saved = r.saved) else n)
-                pop(); refreshTop(); toast("✓ Ricetta salvata")
+                draft.done()
+                pop(); refreshTop(); toast("✓ Ricetta salvata: ${n.title}")
+            }
+        }
+        scr.back = {
+            if (!draft.isDirty()) false
+            else {
+                MaterialAlertDialogBuilder(this).setTitle("Uscire senza salvare?")
+                    .setMessage("La bozza resta salvata: riaprendo questa ricetta ritrovi il testo.")
+                    .setPositiveButton("Esci, tieni la bozza") { _, _ -> pop() }
+                    .setNeutralButton("Scarta la bozza") { _, _ -> draft.done(); pop() }
+                    .setNegativeButton("Continua a scrivere", null).show()
+                true
             }
         }
     }
@@ -177,7 +197,18 @@ fun MainActivity.openMenu() {
                 sectionLabel(body, day.uppercase() + if (d == Plan.todayIndex()) " · OGGI" else "")
                 Plan.MENU_MEALS.forEach { (mk, ml) ->
                     val r = menu[Plan.menuKey(d, mk)]?.let { id -> recipes.firstOrNull { it.id == id } }
-                    listRow(body, if (mk == "pranzo") "🍝" else "🍽", ml, r?.title ?: "Scegli una ricetta", onLong = { if (r != null) showRecipe(r) }) {
+                    listRow(body, if (mk == "pranzo") "🍝" else "🍽", ml, r?.title ?: "Scegli una ricetta",
+                        onLong = { if (r != null) showRecipe(r) },
+                        onMenu = if (r == null) null else ({
+                            MaterialAlertDialogBuilder(this).setTitle("$day · $ml").setItems(arrayOf("Apri la ricetta", "Togli dal menu")) { _, w ->
+                                if (w == 0) showRecipe(r)
+                                else {
+                                    val before = Plan.menu(this)
+                                    Plan.saveMenu(this, before - Plan.menuKey(d, mk)); render()
+                                    undoBar("Tolti dal menu: ${r.title} ($day $ml)") { Plan.saveMenu(this, before); render() }
+                                }
+                            }.show()
+                        })) {
                         val names = listOf("— Niente —") + recipes.map { it.title }
                         MaterialAlertDialogBuilder(this).setTitle("$day · $ml").setItems(names.toTypedArray()) { _, w ->
                             val m = Plan.menu(this).toMutableMap()
@@ -210,7 +241,11 @@ fun MainActivity.openShopping() {
             val items = Plan.shopping(this)
             val et = field("Aggiungi: latte, pane…", null)
             et.setSingleLine(); et.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-            fun add() { val t = et.text.toString().trim(); if (t.isNotEmpty()) { Plan.addToShopping(this, listOf(t)); render() } }
+            DraftForm(this, "spesa_nuova_voce", listOf("testo" to et))
+            fun add() {
+                val t = et.text.toString().trim()
+                if (t.isNotEmpty()) { Plan.addToShopping(this, listOf(t)); et.setText(""); toast("Aggiunto alla spesa: $t"); render() }
+            }
             et.setOnEditorActionListener { _, _, _ -> add(); true }
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             row.addView(et, LinearLayout.LayoutParams(0, -2, 1f))
@@ -218,18 +253,43 @@ fun MainActivity.openShopping() {
             body.addView(row)
             if (items.isEmpty()) { hintLabel(body, "La lista è vuota. Dalle ricette con «Alla lista», dal Menu con «Spesa», oppure scrivi qui sopra."); return }
             items.sortedBy { it.done }.forEach { it0 ->
-                body.addView(CheckBox(this).apply {
-                    text = it0.text; textSize = 17f; isChecked = it0.done; setTextColor(col(if (it0.done) R.color.muted else R.color.text))
-                    paintFlags = if (it0.done) paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and android.graphics.Paint.STRIKE_THRU_TEXT_FLAG.inv()
-                    setPadding(dp(4), dp(8), 0, dp(8))
-                    setOnCheckedChangeListener { _, on -> Plan.saveShopping(this@openShopping, Plan.shopping(this@openShopping).map { if (it.id == it0.id) it.copy(done = on) else it }); render() }
-                    setOnLongClickListener { Plan.saveShopping(this@openShopping, Plan.shopping(this@openShopping).filter { it.id != it0.id }); render(); true }
+                fun removeItem() {
+                    val before = Plan.shopping(this)
+                    Plan.saveShopping(this, before.filter { it.id != it0.id }); render()
+                    undoBar("Voce tolta dalla spesa: ${it0.text}") { Plan.saveShopping(this, before); render() }
+                }
+                body.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    addView(CheckBox(this@openShopping).apply {
+                        text = it0.text; textSize = 17f; isChecked = it0.done; setTextColor(col(if (it0.done) R.color.muted else R.color.text))
+                        paintFlags = if (it0.done) paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and android.graphics.Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                        setPadding(dp(4), dp(8), 0, dp(8)); minimumHeight = dp(Design.TOUCH_MIN)
+                        setOnCheckedChangeListener { _, on -> Plan.saveShopping(this@openShopping, Plan.shopping(this@openShopping).map { if (it.id == it0.id) it.copy(done = on) else it }); render() }
+                        setOnLongClickListener { removeItem(); true }
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(TextView(this@openShopping).apply {
+                        text = "⋯"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
+                        contentDescription = "Altre azioni: ${it0.text}"
+                        pressable(Design.RADIUS_PILL)
+                        setOnClickListener {
+                            MaterialAlertDialogBuilder(this@openShopping).setTitle(it0.text)
+                                .setItems(arrayOf(if (it0.done) "Segna da prendere" else "Segna preso", "Togli dalla lista")) { _, w ->
+                                    if (w == 0) { Plan.saveShopping(this@openShopping, Plan.shopping(this@openShopping).map { if (it.id == it0.id) it.copy(done = !it0.done) else it }); render() }
+                                    else removeItem()
+                                }.show()
+                        }
+                    }, LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN)))
                 })
             }
             if (items.any { it.done }) body.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = "Togli quelli presi"; isAllCaps = false; setOnClickListener { Plan.saveShopping(this@openShopping, Plan.shopping(this@openShopping).filter { !it.done }); render() }
+                text = "Togli quelli presi"; isAllCaps = false
+                setOnClickListener {
+                    val before = Plan.shopping(this@openShopping); val n = before.count { it.done }
+                    Plan.saveShopping(this@openShopping, before.filter { !it.done }); render()
+                    undoBar("Tolte $n voci prese dalla spesa") { Plan.saveShopping(this@openShopping, before); render() }
+                }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-            hintLabel(body, "Tieni premuta una voce per toglierla.")
+            hintLabel(body, "Con ⋯ (o tenendo premuta una voce) la togli dalla lista; se sbagli, Annulla la rimette.")
         }
         scr.refresh = { render() }
         render()
@@ -276,16 +336,19 @@ fun MainActivity.createRecipeWithAI() {
         .setPositiveButton("Genera") { _, _ ->
             val kcal = Calc.num(kcalEt.text.toString())?.toInt() ?: 500
             val selected = prefs.filterIndexed { i, _ -> checked[i] }
-            toast("Creo le ricette…")
-            io.execute {
-                val res = runCatching { generateRecipeOptionsAI(kcal, goalName, selected, avoid) }
-                runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
-                    val options = res.getOrNull()
-                    if (options.isNullOrEmpty()) toast("Errore: ${res.exceptionOrNull()?.message?.take(60) ?: "non riuscita"}")
-                    else showRecipeOptions(options, kcal)
+            fun run() {
+                toast("Creo le ricette…")
+                io.execute {
+                    val res = runCatching { generateRecipeOptionsAI(kcal, goalName, selected, avoid) }
+                    runOnUiThread {
+                        if (isFinishing) return@runOnUiThread
+                        val options = res.getOrNull()
+                        if (options.isNullOrEmpty()) errorDialog("Non riesco a creare le ricette", res.exceptionOrNull()?.message) { run() }
+                        else showRecipeOptions(options, kcal)
+                    }
                 }
             }
+            run()
         }.setNegativeButton("Annulla", null).show()
 }
 
@@ -381,19 +444,22 @@ fun MainActivity.generateWeeklyMenuAI() {
     MaterialAlertDialogBuilder(this).setTitle("Menu della settimana con AI")
         .setMessage("Genero 14 pasti (pranzo + cena per 7 giorni) semplici, variati e circa ${target / 2} kcal a pasto per l'obiettivo «$goalName». Le ricette vengono salvate e messe nel menu.")
         .setPositiveButton("Genera") { _, _ ->
-            toast("Creo il menu… può richiedere un po'")
-            io.execute {
-                val res = runCatching { generateWeeklyAI(target, goalName) }
-                runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
-                    val count = res.getOrNull()
-                    if (count == null) toast("Errore: ${res.exceptionOrNull()?.message?.take(60) ?: "non riuscito"}")
-                    else {
-                        toast("✓ Menu creato con $count ricette")
-                        openMenu()
+            fun run() {
+                toast("Creo il menu… può richiedere un po'")
+                io.execute {
+                    val res = runCatching { generateWeeklyAI(target, goalName) }
+                    runOnUiThread {
+                        if (isFinishing) return@runOnUiThread
+                        val count = res.getOrNull()
+                        if (count == null) errorDialog("Non riesco a creare il menu", res.exceptionOrNull()?.message) { run() }
+                        else {
+                            toast("✓ Menu creato con $count ricette")
+                            openMenu()
+                        }
                     }
                 }
             }
+            run()
         }.setNegativeButton("Annulla", null).show()
 }
 
@@ -435,21 +501,24 @@ fun MainActivity.adaptRecipeWithAI(r: Recipe) {
     val opts = arrayOf("Meno calorie", "Più proteine", "Versione più veloce", "Vegetariana", "Più semplice / meno ingredienti")
     MaterialAlertDialogBuilder(this).setTitle("Adatta «${r.title}»")
         .setItems(opts) { _, w ->
-            toast("Adatto la ricetta…")
-            io.execute {
-                val res = runCatching { adaptRecipeAI(r, opts[w]) }
-                runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
-                    val nr = res.getOrNull()
-                    if (nr == null) toast("Errore: ${res.exceptionOrNull()?.message?.take(60) ?: "non riuscita"}")
-                    else {
-                        Recipes.add(this, nr)
-                        toast("✓ Nuova versione salvata")
-                        showRecipe(nr)
-                        refreshTop()
+            fun run() {
+                toast("Adatto la ricetta…")
+                io.execute {
+                    val res = runCatching { adaptRecipeAI(r, opts[w]) }
+                    runOnUiThread {
+                        if (isFinishing) return@runOnUiThread
+                        val nr = res.getOrNull()
+                        if (nr == null) errorDialog("Non riesco ad adattare la ricetta", res.exceptionOrNull()?.message) { run() }
+                        else {
+                            Recipes.add(this, nr)
+                            toast("✓ Nuova versione salvata: ${nr.title}")
+                            showRecipe(nr)
+                            refreshTop()
+                        }
                     }
                 }
             }
+            run()
         }.show()
 }
 

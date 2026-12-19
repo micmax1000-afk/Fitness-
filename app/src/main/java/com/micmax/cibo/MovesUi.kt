@@ -191,8 +191,8 @@ fun Context.moveView(m: Move?, sizeDp: Int, animate: Boolean = true, muscles: Se
     contentDescription = m?.name
 }
 
-/** Una riga con il disegno dell'esercizio, il nome e una riga piccola. */
-fun Context.moveRow(parent: LinearLayout, m: Move?, title: String, sub: String?, onClick: (() -> Unit)?) {
+/** Una riga con il disegno dell'esercizio, il nome e una riga piccola. [onMenu] aggiunge il ⋯ visibile (1.10.0). */
+fun Context.moveRow(parent: LinearLayout, m: Move?, title: String, sub: String?, onMenu: (() -> Unit)? = null, onClick: (() -> Unit)?) {
     val r = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         background = roundBg(col(R.color.card), Design.RADIUS_CARD, col(R.color.stroke)); setPadding(dp(10), dp(8), dp(12), dp(8))
@@ -206,6 +206,10 @@ fun Context.moveRow(parent: LinearLayout, m: Move?, title: String, sub: String?,
     col.addView(TextView(this).apply { text = title; textSize = Design.TEXT_TITLE; setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD) })
     if (!sub.isNullOrBlank()) col.addView(TextView(this).apply { text = sub; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)) })
     r.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+    if (onMenu != null) r.addView(TextView(this).apply {
+        text = "⋯"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); contentDescription = "Altre azioni: $title"
+        pressable(Design.RADIUS_PILL); setOnClickListener { onMenu() }
+    }, LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN)))
     parent.addView(r)
 }
 
@@ -295,7 +299,25 @@ fun MainActivity.openMoves() {
         }
         fun render() {
             body.removeAllViews()
-            hintLabel(body, "Tocca per vedere come si fa. Tieni premuto per preferito. Nelle schede il disegno compare se il nome somiglia.")
+            hintLabel(body, "Tocca per vedere come si fa. Con ⋯ (o tenendo premuto) lo metti tra i preferiti. Nelle schede il disegno compare se il nome somiglia.")
+            fun moveMenu(m: Move) {
+                val fav = m.id in favorites()
+                val custom = Moves.custom.any { it.id == m.id }
+                val items = mutableListOf("Apri la scheda", if (fav) "Togli dai preferiti" else "Aggiungi ai preferiti")
+                if (custom) { items += "Adatta con AI"; items += "Elimina" }
+                MaterialAlertDialogBuilder(this).setTitle(m.name).setItems(items.toTypedArray()) { _, w ->
+                    when {
+                        w == 0 -> showMove(m)
+                        w == 1 -> { toggleFav(m.id); toast(if (fav) "Tolto dai preferiti: ${m.name}" else "★ Preferito: ${m.name}"); render() }
+                        items[w] == "Adatta con AI" -> adaptMoveWithAI(m)
+                        else -> MaterialAlertDialogBuilder(this).setTitle("Togliere «${m.name}»?").setPositiveButton("Togli") { _, _ ->
+                            val entry = CustomMoves.entries(this).firstOrNull { it.move.id == m.id }
+                            CustomMoves.remove(this, m.id); render()
+                            if (entry != null) undoBar("Esercizio eliminato: ${m.name}") { CustomMoves.add(this, entry); render() }
+                        }.setNegativeButton("No", null).show()
+                    }
+                }.show()
+            }
             listRow(body, "✨", "Crea un esercizio con l'AI", if (AiKeys.ready(this).isEmpty()) "Serve chiave Groq, Gemini o NVIDIA" else "Con zona, livello e attrezzi: l'AI scrive la scheda e disegna l'omino") { createMoveDialog() }
             listRow(body, "🔍", "Cerca e filtra", if (query.isBlank() && filterLevel < 0 && filterEquip.isBlank()) "Per nome, livello o attrezzo" else "Filtri attivi: tocca per cambiare") {
                 val et = field("Cerca nome o muscolo", query)
@@ -327,7 +349,7 @@ fun MainActivity.openMoves() {
             if (favList.isNotEmpty()) {
                 sectionLabel(body, "PREFERITI · ${favList.size}")
                 favList.forEach { m ->
-                    moveRow(body, m, "★ " + m.name, Moves.LEVELS[m.minLevel - 1] + if (m.equip.isNotEmpty()) " · " + m.equip.joinToString() else "") { showMove(m) }
+                    moveRow(body, m, "★ " + m.name, Moves.LEVELS[m.minLevel - 1] + if (m.equip.isNotEmpty()) " · " + m.equip.joinToString() else "", onMenu = { moveMenu(m) }) { showMove(m) }
                 }
                 (0 until body.childCount).map { body.getChildAt(it) }.takeLast(favList.size).zip(favList).forEach { (v, m) ->
                     v.setOnLongClickListener { toggleFav(m.id); render(); true }
@@ -338,17 +360,9 @@ fun MainActivity.openMoves() {
                 val custom = Moves.custom.filter { it in filtered }
                 if (custom.isNotEmpty()) {
                     sectionLabel(body, "CREATI CON L'AI · ${custom.size}")
-                    custom.forEach { m -> moveRow(body, m, m.name, "Tocca · tieni premuto per preferito o togliere") { showMove(m) } }
+                    custom.forEach { m -> moveRow(body, m, m.name, "Tocca per aprirlo · ⋯ per preferito, adatta o elimina", onMenu = { moveMenu(m) }) { showMove(m) } }
                     (0 until body.childCount).map { body.getChildAt(it) }.takeLast(custom.size).zip(custom).forEach { (v, m) ->
-                        v.setOnLongClickListener {
-                            MaterialAlertDialogBuilder(this).setTitle(m.name).setItems(arrayOf(if (m.id in favs) "Togli dai preferiti" else "Aggiungi ai preferiti", "Adatta con AI", "Elimina")) { _, w ->
-                                when (w) {
-                                    0 -> { toggleFav(m.id); render() }
-                                    1 -> adaptMoveWithAI(m)
-                                    2 -> MaterialAlertDialogBuilder(this).setTitle("Togliere «${m.name}»?").setPositiveButton("Togli") { _, _ -> CustomMoves.remove(this, m.id); render() }.setNegativeButton("No", null).show()
-                                }
-                            }.show(); true
-                        }
+                        v.setOnLongClickListener { moveMenu(m); true }
                     }
                 }
             }
@@ -361,7 +375,7 @@ fun MainActivity.openMoves() {
                 l.forEach { m ->
                     shown += m.id
                     val star = if (m.id in favs) "★ " else ""
-                    moveRow(body, m, star + m.name, Moves.LEVELS[m.minLevel - 1] + (if (m.maxLevel < 3) " (solo per iniziare)" else if (m.minLevel > 1) " in su" else "") + if (m.perSide) " · per lato" else "") { showMove(m) }
+                    moveRow(body, m, star + m.name, Moves.LEVELS[m.minLevel - 1] + (if (m.maxLevel < 3) " (solo per iniziare)" else if (m.minLevel > 1) " in su" else "") + if (m.perSide) " · per lato" else "", onMenu = { moveMenu(m) }) { showMove(m) }
                 }
                 (0 until body.childCount).map { body.getChildAt(it) }.takeLast(l.size).zip(l).forEach { (v, m) ->
                     v.setOnLongClickListener { toggleFav(m.id); render(); true }
@@ -428,7 +442,7 @@ fun MainActivity.openGenerator(start: Moves.Goal? = null) {
             listRow(body, "⚙️", "Attrezzi, spazio e limiti", cp?.let { p -> (p.equip.orEmpty().takeIf { it.isNotEmpty() }?.joinToString(", ") { MoveInfos.EQUIPMENT[it]?.substringBefore(" (")?.lowercase() ?: it } ?: "corpo libero") + " · " + MoveInfos.SPACES[p.space.coerceIn(0, 2)].lowercase() + if (p.quiet) " · silenzioso" else "" }
                 ?: "Corpo libero, una stanza: tocca per cambiare") { coachSetup(CoachStore.plan(this)) { seed = System.currentTimeMillis(); render() } }
             sectionLabel(body, "LA TUA SCHEDA · ${plan.exercises.size} ESERCIZI · CIRCA ${Fitness.planMinutes(plan)} MIN")
-            plan.exercises.forEach { e -> val m = Moves.find(e.name); moveRow(body, m, e.name, exLine(e), if (m != null) ({ showMove(m) }) else null) }
+            plan.exercises.forEach { e -> val m = Moves.find(e.name); moveRow(body, m, e.name, exLine(e), onClick = if (m != null) ({ showMove(m) }) else null) }
             body.addView(primaryButton("▶ Inizia adesso") { runPlan(plan) })
             body.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0)
@@ -436,7 +450,7 @@ fun MainActivity.openGenerator(start: Moves.Goal? = null) {
                 addView(b("🔀 Un'altra") { seed = System.currentTimeMillis(); render() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
                 addView(b("💾 Salva tra le schede") {
                     Fitness.savePlans(this@openGenerator, Fitness.plans(this@openGenerator) + plan)
-                    toast("✓ Salvata in «Schede»"); seed = System.currentTimeMillis()
+                    toast("✓ Scheda salvata in «Schede»: ${plan.name}"); seed = System.currentTimeMillis()
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             })
             hintLabel(body, "La scheda la compone l'app, sul telefono, dal suo catalogo di esercizi: niente internet. Con «Un'altra» cambia gli esercizi. Se senti dolore, fermati.")
@@ -463,9 +477,11 @@ object CustomMoves {
 fun MainActivity.createMoveDialog(prefill: String = "") {
     if (AiKeys.ready(this).isEmpty()) { aiSettings { }; return }
     val desc = field("Es. «esercizio per le spalle con l'elastico» o «addominali da seduto»", prefill, multiline = true).apply { minLines = 2 }
-    MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✨")).setTitle("Crea un esercizio").setView(form(desc, TextView(this).apply {
-        text = "Descrivi zona, livello, attrezzo e se vuoi senza salti. L'AI usa gli attrezzi che hai nel coach. Prima di salvare vedi disegno e scheda. Puoi anche adattare un esercizio creato tenendo premuto."; textSize = 12.5f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0)
-    })).setPositiveButton("Crea") { _, _ ->
+    val draft = DraftForm(this, "esercizio_ai", listOf("descrizione" to desc))
+    val box = form(desc, TextView(this).apply {
+        text = "Descrivi zona, livello, attrezzo e se vuoi senza salti. L'AI usa gli attrezzi che hai nel coach. Prima di salvare vedi disegno e scheda. Con ⋯ su un esercizio creato lo adatti o lo elimini."; textSize = 12.5f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0)
+    }); draftHint(box, draft.restored)
+    MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✨")).setTitle("Crea un esercizio").setView(box).setPositiveButton("Crea") { _, _ ->
         val d = desc.text.toString().trim()
         if (d.length < 3) { toast("Scrivi che esercizio vuoi"); return@setPositiveButton }
         val wait = MaterialAlertDialogBuilder(this).setTitle("L'AI sta creando l'esercizio…").setMessage("Qualche secondo.").setCancelable(false).show()
@@ -476,9 +492,9 @@ fun MainActivity.createMoveDialog(prefill: String = "") {
                 wait.dismiss()
                 r.onSuccess { text ->
                     val parsed = Coach.parseExercise(text, "ai-" + java.util.UUID.randomUUID().toString().take(8))
-                    if (parsed == null) MaterialAlertDialogBuilder(this).setTitle("Non sono riuscito a leggere l'esercizio").setMessage("L'AI non ha risposto nel formato giusto. Riprova: spesso basta una seconda volta.").setPositiveButton("Riprova") { _, _ -> createMoveDialog(d) }.setNegativeButton("Chiudi", null).show()
+                    if (parsed == null) errorDialog("Non sono riuscito a leggere l'esercizio", "L'AI non ha risposto nel formato giusto. Spesso basta una seconda volta.") { createMoveDialog(d) }
                     else previewCustomMove(parsed.first, parsed.second, d)
-                }.onFailure { e -> MaterialAlertDialogBuilder(this).setTitle("Non sono riuscito a chiedere all'AI").setMessage(e.message).setPositiveButton("Ok", null).show() }
+                }.onFailure { e -> errorDialog("Non sono riuscito a chiedere all'AI", e.message) { createMoveDialog(d) } }
             }
         }
     }.setNegativeButton("Annulla", null).show()
@@ -497,7 +513,7 @@ private fun MainActivity.previewCustomMove(m: Move, info: MoveInfo, desc: String
     })
     box.addView(TextView(this).apply { text = "Il disegno lo fa l'AI: se non ti convince, tocca «Rifai»."; textSize = 12f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0) })
     MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✨")).setTitle(m.name).setView(android.widget.ScrollView(this).apply { addView(box) })
-        .setPositiveButton("Salva") { _, _ -> CustomMoves.add(this, CustomMoves.Entry(m, info)); toast("✓ «${m.name}» aggiunto agli esercizi"); pop(); openMoves() }
+        .setPositiveButton("Salva") { _, _ -> CustomMoves.add(this, CustomMoves.Entry(m, info)); Drafts.clear(this, "esercizio_ai"); toast("✓ Esercizio salvato: «${m.name}» è nel catalogo"); pop(); openMoves() }
         .setNeutralButton("Rifai") { _, _ -> createMoveDialog(desc) }
         .setNegativeButton("Annulla", null).show()
 }
@@ -508,18 +524,21 @@ fun MainActivity.adaptMoveWithAI(m: Move) {
     val opts = arrayOf("Più facile", "Più difficile", "Senza attrezzi", "Versione seduta", "Più corto / meno tempo")
     MaterialAlertDialogBuilder(this).setTitle("Adatta «${m.name}»")
         .setItems(opts) { _, w ->
-            val wait = MaterialAlertDialogBuilder(this).setTitle("Adatto…").setMessage("L'AI sta riscrivendo l'esercizio.").setCancelable(false).show()
-            io.execute {
-                val prompt = "Adatta questo esercizio: ${m.name}. Come si fa: ${m.how}. Richiesta: ${opts[w]}. Mantieni sicurezza e semplicità. Rispondi nel formato che usi per creare esercizi."
-                val r = CoachAi.ask(this, listOf("user" to Coach.exerciseRequest(prompt, m.equip.toList())), maxTokens = 2000)
-                runOnUiThread {
-                    wait.dismiss()
-                    r.onSuccess { text ->
-                        val parsed = Coach.parseExercise(text, "ai-" + java.util.UUID.randomUUID().toString().take(8))
-                        if (parsed == null) toast("Formato non valido, riprova")
-                        else previewCustomMove(parsed.first, parsed.second, prompt)
-                    }.onFailure { toast(it.message ?: "Errore") }
+            fun run() {
+                val wait = MaterialAlertDialogBuilder(this).setTitle("Adatto…").setMessage("L'AI sta riscrivendo l'esercizio.").setCancelable(false).show()
+                io.execute {
+                    val prompt = "Adatta questo esercizio: ${m.name}. Come si fa: ${m.how}. Richiesta: ${opts[w]}. Mantieni sicurezza e semplicità. Rispondi nel formato che usi per creare esercizi."
+                    val r = CoachAi.ask(this, listOf("user" to Coach.exerciseRequest(prompt, m.equip.toList())), maxTokens = 2000)
+                    runOnUiThread {
+                        wait.dismiss()
+                        r.onSuccess { text ->
+                            val parsed = Coach.parseExercise(text, "ai-" + java.util.UUID.randomUUID().toString().take(8))
+                            if (parsed == null) errorDialog("Non sono riuscito a leggere l'esercizio", "L'AI non ha risposto nel formato giusto. Spesso basta una seconda volta.") { run() }
+                            else previewCustomMove(parsed.first, parsed.second, prompt)
+                        }.onFailure { e -> errorDialog("Non riesco ad adattare l'esercizio", e.message) { run() } }
+                    }
                 }
             }
+            run()
         }.show()
 }

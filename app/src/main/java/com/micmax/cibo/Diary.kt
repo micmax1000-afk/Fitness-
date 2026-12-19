@@ -113,18 +113,27 @@ fun MainActivity.addFoodDialog(prefill: FoodEntry?) {
     val prot = field("Proteine (g) — facoltativo", prefill?.protein?.takeIf { it > 0 }?.let { OpenFoodFacts.fmt(it) }, number = true)
     val carb = field("Carboidrati (g) — facoltativo", prefill?.carbs?.takeIf { it > 0 }?.let { OpenFoodFacts.fmt(it) }, number = true)
     val fat = field("Grassi (g) — facoltativo", prefill?.fat?.takeIf { it > 0 }?.let { OpenFoodFacts.fmt(it) }, number = true)
+    // modifica vera se la voce esiste già nel diario (prima se ne aggiungeva una copia)
+    val editing = prefill?.takeIf { it.id.isNotBlank() && Food.load(this).any { e -> e.id == it.id } }
     var meal = prefill?.meal ?: Food.mealNow()
     val mealBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { isAllCaps = false }
     fun showMeal() { mealBtn.text = "Pasto: " + (Food.MEALS.firstOrNull { it.first == meal }?.second ?: meal) + " ▾" }
     showMeal()
-    mealBtn.setOnClickListener { MaterialAlertDialogBuilder(this).setItems(Food.MEALS.map { it.second }.toTypedArray()) { _, w -> meal = Food.MEALS[w].first; showMeal() }.show() }
-    val box = form(name, kcal, prot, carb, fat).apply { addView(mealBtn) }
-    MaterialAlertDialogBuilder(this).setTitle("Aggiungi al diario").setView(box).setPositiveButton("Salva") { _, _ ->
+    val draft = DraftForm(this, if (editing != null) "pasto_${editing.id}" else "pasto_nuovo",
+        listOf("nome" to name, "kcal" to kcal, "prot" to prot, "carb" to carb, "fat" to fat))
+    Drafts.load(this, if (editing != null) "pasto_${editing.id}" else "pasto_nuovo")?.get("pasto")
+        ?.takeIf { m -> Food.MEALS.any { it.first == m } }?.let { meal = it; showMeal() }
+    mealBtn.setOnClickListener { MaterialAlertDialogBuilder(this).setItems(Food.MEALS.map { it.second }.toTypedArray()) { _, w -> meal = Food.MEALS[w].first; showMeal(); draft.save(mapOf("pasto" to meal)) }.show() }
+    val box = form(name, kcal, prot, carb, fat).apply { addView(mealBtn) }; draftHint(box, draft.restored)
+    MaterialAlertDialogBuilder(this).setTitle(if (editing != null) "Modifica il pasto" else "Aggiungi al diario").setView(box).setPositiveButton("Salva") { _, _ ->
         val k = Calc.num(kcal.text.toString())
         if (name.text.toString().isBlank() || k == null) { toast("Scrivi cosa hai mangiato e le calorie"); return@setPositiveButton }
-        Food.add(this, FoodEntry(UUID.randomUUID().toString(), System.currentTimeMillis(), meal, name.text.toString().trim(), k,
-            Calc.num(prot.text.toString()) ?: 0.0, Calc.num(carb.text.toString()) ?: 0.0, Calc.num(fat.text.toString()) ?: 0.0, prefill?.grams ?: 0.0))
-        toast("Aggiunto"); refreshTop()
+        val entry = FoodEntry(editing?.id ?: UUID.randomUUID().toString(), editing?.time ?: System.currentTimeMillis(), meal, name.text.toString().trim(), k,
+            Calc.num(prot.text.toString()) ?: 0.0, Calc.num(carb.text.toString()) ?: 0.0, Calc.num(fat.text.toString()) ?: 0.0, prefill?.grams ?: 0.0)
+        if (editing != null) Food.save(this, Food.load(this).map { if (it.id == editing.id) entry else it }) else Food.add(this, entry)
+        draft.done()
+        toast((if (editing != null) "Pasto aggiornato: " else "Pasto aggiunto: ") + "${entry.name} · ${k.toInt()} kcal")
+        refreshTop()
     }.setNegativeButton("Annulla", null).show()
 }
 
@@ -163,8 +172,17 @@ fun MainActivity.openDiary() {
                 if (list.isEmpty()) return@forEach
                 sectionLabel(body, ml.uppercase(Locale.ITALIAN) + " · ${list.sumOf { it.kcal }.toInt()} kcal")
                 list.forEach { e ->
+                    fun removeEntry() {
+                        Food.remove(this, e.id); render()
+                        undoBar("Pasto tolto: ${e.name}") { Food.add(this, e); render() }
+                    }
                     listRow(body, ml.substringBefore(' '), e.name, "${e.kcal.toInt()} kcal" + (if (e.grams > 0) " · ${e.grams.toInt()} g" else "") + (if (e.protein + e.carbs + e.fat > 0) " · P ${e.protein.toInt()} C ${e.carbs.toInt()} G ${e.fat.toInt()}" else ""),
-                        onLong = { addFoodDialog(e) }, onRemove = { Food.remove(this, e.id); render() }) {}
+                        onLong = { addFoodDialog(e) }, onRemove = { removeEntry() },
+                        onMenu = {
+                            MaterialAlertDialogBuilder(this).setTitle(e.name).setItems(arrayOf("Modifica", "Elimina")) { _, w ->
+                                if (w == 0) addFoodDialog(e) else removeEntry()
+                            }.show()
+                        }) { addFoodDialog(e) }
                 }
             }
         }
@@ -286,17 +304,19 @@ fun MainActivity.scanMealWithAI() {
         aiSettings { refreshTop() }
         return
     }
-    takeMealPhoto { file ->
-        toast("Analizzo il pasto…")
-        io.execute {
-            val result = runCatching { analyzeMealPhoto(file) }
-            runOnUiThread {
-                if (isFinishing) return@runOnUiThread
-                val est = result.getOrNull()
-                if (est == null) {
-                    toast("Non riesco a stimare: ${result.exceptionOrNull()?.message?.take(80) ?: "errore"}")
-                } else showMealEstimate(est)
-            }
+    takeMealPhoto { file -> analyzeMeal(file) }
+}
+
+/** Analizza la foto già scattata; in caso di errore si riprova sulla stessa foto, senza riscattarla. */
+private fun MainActivity.analyzeMeal(file: java.io.File) {
+    toast("Analizzo il pasto…")
+    io.execute {
+        val result = runCatching { analyzeMealPhoto(file) }
+        runOnUiThread {
+            if (isFinishing) return@runOnUiThread
+            val est = result.getOrNull()
+            if (est == null) errorDialog("Non riesco a stimare il pasto", result.exceptionOrNull()?.message) { analyzeMeal(file) }
+            else showMealEstimate(est)
         }
     }
 }
@@ -337,7 +357,7 @@ private fun MainActivity.showMealEstimate(est: MealEstimate) {
         .setPositiveButton("Aggiungi") { _, _ ->
             val e = scaled()
             Food.add(this, FoodEntry(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), Food.mealNow(), e.name, e.kcal, e.protein, e.carbs, e.fat))
-            toast("Aggiunto"); refreshTop()
+            toast("Pasto aggiunto: ${e.name} · ${e.kcal.toInt()} kcal"); refreshTop()
         }
         .setNegativeButton("Modifica") { _, _ -> addFoodDialog(scaled()) }
         .setNeutralButton("Annulla", null).show()

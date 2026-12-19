@@ -68,8 +68,8 @@ fun Context.hintLabel(parent: LinearLayout, text: String) {
     parent.addView(TextView(this).apply { this.text = text; textSize = Design.TEXT_BODY; setTextColor(col(R.color.muted)); setPadding(dp(6), dp(4), dp(6), dp(8)) })
 }
 
-/** A white card row: round icon, title, small line, tap. */
-fun Context.listRow(parent: LinearLayout, icon: String, title: String, sub: String?, onLong: (() -> Unit)? = null, onRemove: (() -> Unit)? = null, onClick: () -> Unit): View {
+/** A white card row: round icon, title, small line, tap. [onMenu] aggiunge il pulsante ⋯ visibile (1.10.0): le azioni non stanno più solo nella pressione lunga. */
+fun Context.listRow(parent: LinearLayout, icon: String, title: String, sub: String?, onLong: (() -> Unit)? = null, onRemove: (() -> Unit)? = null, onMenu: (() -> Unit)? = null, onClick: () -> Unit): View {
     val r = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         background = roundBg(col(R.color.card), Design.RADIUS_CARD, col(R.color.stroke)); setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -88,6 +88,10 @@ fun Context.listRow(parent: LinearLayout, icon: String, title: String, sub: Stri
     col.addView(TextView(this).apply { text = title; textSize = Design.TEXT_TITLE; setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
     if (!sub.isNullOrBlank()) col.addView(TextView(this).apply { text = sub; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)) })
     r.addView(col)
+    if (onMenu != null) r.addView(TextView(this).apply {
+        text = "⋯"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); contentDescription = "Altre azioni: $title"
+        pressable(Design.RADIUS_PILL); setOnClickListener { onMenu() }
+    }, LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN)))
     if (onRemove != null) r.addView(TextView(this).apply {
         text = "✕"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); contentDescription = "Togli: $title"
         pressable(Design.RADIUS_PILL); setOnClickListener { onRemove() }

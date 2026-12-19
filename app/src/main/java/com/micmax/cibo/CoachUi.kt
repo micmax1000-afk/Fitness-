@@ -180,6 +180,63 @@ fun HttpURLConnection.providerHeaders(id: String) {
 private var coachTweaks = emptySet<Coach.Tweak>()
 private var coachSeed = System.currentTimeMillis()
 
+/** Cosa propone il coach oggi: scheda, sfida, riposo o niente (coach non impostato). */
+data class CoachToday(val kind: StartChoice.Kind, val plan: WorkoutPlan?, val challenge: ForTime?, val label: String)
+
+/** La stessa decisione della schermata Coach (programma AI, sfida, riposo, richieste del giorno, sonno). */
+fun MainActivity.coachToday(): CoachToday {
+    val p = CoachStore.plan(this) ?: return CoachToday(StartChoice.Kind.QUICK, null, null,
+        "Nessun coach impostato: tocca e scegli in un tocco tra le tue schede, il generatore o il coach.")
+    val today = LocalDate.now()
+    val day = Coach.weekPlan(p, today).first { it.date == today }
+    val prog = CoachStore.program(this)
+    val progPlan = prog?.let { Coach.fromProgram(it, today) }
+    val restDay = if (prog != null) progPlan == null else day.goal == null
+    val ch = if (prog != null) null else day.challenge
+    val kind = StartChoice.decide(true, restDay && coachTweaks.isEmpty(), ch != null && coachTweaks.isEmpty())
+    val sleepH = Hc.lastNight(Hc.cached(this))?.sleepMin?.div(60.0)
+    val plan = if (progPlan != null && coachTweaks.isEmpty()) progPlan
+        else Coach.todayPlan(p, day, coachTweaks, sleepH, coachSeed, Coach.personal(CoachStore.body(this)))
+    val label = when (kind) {
+        StartChoice.Kind.CHALLENGE -> "Oggi il coach propone la sfida «${ch!!.name}»: ${ch.rounds} giri contro il tempo."
+        StartChoice.Kind.REST_QUICK -> "Oggi per il coach è riposo: tocca per scegliere lo stesso qualcosa di leggero."
+        else -> "Oggi il coach: ${plan.name.substringAfter("· ")} · ${plan.exercises.size} esercizi, circa ${Fitness.planMinutes(plan)} min."
+    }
+    return CoachToday(kind, plan, ch, label)
+}
+
+/**
+ * «Inizia allenamento» parte davvero (1.10.0): scheda o sfida del coach di oggi subito;
+ * se è riposo o il coach non c'è, scelta rapida in un tocco (niente passaggi morti).
+ */
+fun MainActivity.startWorkout() {
+    val t = coachToday()
+    when (t.kind) {
+        StartChoice.Kind.COACH_PLAN -> runPlan(t.plan!!, coach = true)
+        StartChoice.Kind.CHALLENGE -> runChallenge(t.challenge!!)
+        else -> quickStartChoice(t)
+    }
+}
+
+private fun MainActivity.quickStartChoice(t: CoachToday) {
+    val plans = Fitness.plans(this)
+    val items = ArrayList<Pair<String, () -> Unit>>()
+    if (t.kind == StartChoice.Kind.REST_QUICK && t.plan != null)
+        items += "Lo stesso, leggero: ${t.plan.name.substringAfter("· ")} (~${Fitness.planMinutes(t.plan)} min)" to { runPlan(t.plan, coach = true) }
+    plans.forEach { p -> items += "▶ ${p.name} · circa ${Fitness.planMinutes(p)} min" to { runPlan(p) } }
+    items += "Crea una scheda con il generatore" to { openGenerator() }
+    items += if (CoachStore.plan(this) == null) "Imposta il coach (programma su misura)" to { openCoach() }
+        else "Apri il coach" to { openCoach() }
+    items += "Tabata e intervalli" to { openTabata() }
+    items += "Contro il tempo" to { openChallenges() }
+    items += "Tutto l'allenamento" to { openTrain() }
+    MaterialAlertDialogBuilder(this).setIcon(dialogIcon("🏋️"))
+        .setTitle(if (t.kind == StartChoice.Kind.REST_QUICK) "Oggi è riposo: cosa vuoi fare?" else "Da dove vuoi iniziare?")
+        .setMessage(t.label)
+        .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }
+        .setNegativeButton("Annulla", null).show()
+}
+
 fun MainActivity.openCoach() {
     val plan = CoachStore.plan(this) ?: return coachSetup(null) { openCoach() }
     openScreen("Il tuo coach", "⚙️", { coachSetup(CoachStore.plan(this)) { refreshTop() } }, actionDesc = "Impostazioni del coach") { body, scr ->
@@ -198,8 +255,10 @@ fun MainActivity.openCoach() {
                 orientation = LinearLayout.VERTICAL; background = roundBg(col(R.color.card), 18, col(R.color.stroke)); setPadding(dp(16), dp(14), dp(16), dp(14))
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
             }
-            val ch = if (prog != null) null else day.challenge
-            val todayPlan = if (progPlan != null && coachTweaks.isEmpty()) progPlan else Coach.todayPlan(p, day, coachTweaks, sleepH, coachSeed, pers)
+            // stessa decisione del pulsante «Inizia allenamento» in home (coachToday)
+            val todayInfo = coachToday()
+            val ch = todayInfo.challenge
+            val todayPlan = todayInfo.plan!!
             val title = when {
                 ch != null && coachTweaks.isEmpty() -> "⏱ Contro il tempo: ${ch.name}"
                 restDay && coachTweaks.isEmpty() -> "Oggi riposo"
@@ -294,6 +353,25 @@ fun MainActivity.coachSetup(cur: CoachPlan?, done: () -> Unit) {
     var level = cur?.let { Coach.level(it) } ?: 0; var noJumps = cur?.noJumps ?: false
     val equip = cur?.equip.orEmpty().toMutableSet(); var space = cur?.space ?: 0; var quiet = cur?.quiet ?: false
     val avoid = cur?.avoid.orEmpty().toMutableSet()
+    // bozza automatica delle scelte (1.10.0): chiudere il dialogo non perde tutto
+    val draftKey = if (cur == null) "coach_setup_nuovo" else "coach_setup_modifica"
+    fun draftFields() = mapOf("goal" to goal, "days" to "$days", "minutes" to "$minutes", "level" to "$level",
+        "noJumps" to "$noJumps", "quiet" to "$quiet", "space" to "$space",
+        "equip" to equip.joinToString(","), "avoid" to avoid.joinToString(","))
+    val draftOriginal = draftFields()
+    var draftRestored = false
+    Drafts.load(this, draftKey)?.takeIf { Drafts.dirty(draftOriginal, it) }?.let { d ->
+        goal = d["goal"]?.takeIf { it in Coach.GOALS } ?: goal
+        days = d["days"]?.toIntOrNull()?.coerceIn(2, 6) ?: days
+        minutes = d["minutes"]?.toIntOrNull()?.takeIf { it in listOf(10, 15, 20, 30, 45) } ?: minutes
+        level = d["level"]?.toIntOrNull()?.coerceIn(0, 2) ?: level
+        noJumps = d["noJumps"] == "true"; quiet = d["quiet"] == "true"
+        space = d["space"]?.toIntOrNull()?.coerceIn(0, 2) ?: space
+        equip.clear(); equip += d["equip"].orEmpty().split(',').filter { it.isNotBlank() }
+        avoid.clear(); avoid += d["avoid"].orEmpty().split(',').filter { it.isNotBlank() }
+        draftRestored = true
+    }
+    fun saveDraft() { val f = draftFields(); if (Drafts.dirty(draftOriginal, f)) Drafts.save(this, draftKey, f) else Drafts.clear(this, draftKey) }
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(4)) }
     lateinit var render: () -> Unit
     fun label(t: String) = box.addView(TextView(this).apply { text = t; textSize = 12f; letterSpacing = 0.06f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.muted)); setPadding(0, dp(12), 0, dp(4)) })
@@ -314,6 +392,11 @@ fun MainActivity.coachSetup(cur: CoachPlan?, done: () -> Unit) {
     val goals = Coach.GOALS.keys.toList(); val dayOpts = (2..6).toList(); val minOpts = listOf(10, 15, 20, 30, 45)
     render = {
         box.removeAllViews()
+        if (draftRestored) box.addView(TextView(this).apply {
+            text = "Bozza ripristinata: avevi iniziato a impostare il programma e non avevi salvato."
+            textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); setPadding(0, dp(6), 0, 0)
+        })
+        saveDraft()
         label("IL TUO OBIETTIVO")
         box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -329,22 +412,23 @@ fun MainActivity.coachSetup(cur: CoachPlan?, done: () -> Unit) {
         label("GIORNI A SETTIMANA"); choices(dayOpts.map { "$it" }, dayOpts.indexOf(days)) { days = dayOpts[it] }
         label("MINUTI PER ALLENAMENTO"); choices(minOpts.map { "$it min" }, minOpts.indexOf(minutes).coerceAtLeast(0)) { minutes = minOpts[it] }
         label("COME TI SENTI ALLENATO"); choices(Moves.LEVELS, level) { level = it }
-        box.addView(android.widget.CheckBox(this).apply { text = "Niente salti"; isChecked = noJumps; setOnCheckedChangeListener { _, b -> noJumps = b }; setPadding(0, dp(10), 0, 0) })
-        box.addView(android.widget.CheckBox(this).apply { text = "Silenzioso (vicini di sotto, bambini che dormono)"; isChecked = quiet; setOnCheckedChangeListener { _, b -> quiet = b } })
+        box.addView(android.widget.CheckBox(this).apply { text = "Niente salti"; isChecked = noJumps; setOnCheckedChangeListener { _, b -> noJumps = b; saveDraft() }; setPadding(0, dp(10), 0, 0) })
+        box.addView(android.widget.CheckBox(this).apply { text = "Silenzioso (vicini di sotto, bambini che dormono)"; isChecked = quiet; setOnCheckedChangeListener { _, b -> quiet = b; saveDraft() } })
         label("ATTREZZI CHE HAI")
-        MoveInfos.EQUIPMENT.forEach { (k, v) -> box.addView(android.widget.CheckBox(this).apply { text = v; isChecked = k in equip; setOnCheckedChangeListener { _, b -> if (b) equip += k else equip -= k } }) }
+        MoveInfos.EQUIPMENT.forEach { (k, v) -> box.addView(android.widget.CheckBox(this).apply { text = v; isChecked = k in equip; setOnCheckedChangeListener { _, b -> if (b) equip += k else equip -= k; saveDraft() } }) }
         label("SPAZIO IN CASA"); choices(MoveInfos.SPACES, space) { space = it }
         label("DA PROTEGGERE (niente esercizi pesanti per…)")
-        MoveInfos.BODY_PARTS.forEach { (k, v) -> box.addView(android.widget.CheckBox(this).apply { text = v; isChecked = k in avoid; setOnCheckedChangeListener { _, b -> if (b) avoid += k else avoid -= k } }) }
+        MoveInfos.BODY_PARTS.forEach { (k, v) -> box.addView(android.widget.CheckBox(this).apply { text = v; isChecked = k in avoid; setOnCheckedChangeListener { _, b -> if (b) avoid += k else avoid -= k; saveDraft() } }) }
     }
     render()
     val b = MaterialAlertDialogBuilder(this).setIcon(dialogIcon("🤖")).setTitle(if (cur == null) "Il tuo programma" else "Cambia programma").setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton(if (cur == null) "Comincia" else "Salva") { _, _ ->
             // il livello si tiene «fine» se non è cambiato, così non si perdono i Facile/Difficile
             val lv = if (cur != null && Coach.level(cur) == level) cur.level else level.toDouble()
-            CoachStore.save(this, CoachPlan(goal, days, minutes, lv, noJumps, cur?.startDay ?: LocalDate.now().toEpochDay(), equip.toList(), space, quiet, avoid.toList())); done()
+            CoachStore.save(this, CoachPlan(goal, days, minutes, lv, noJumps, cur?.startDay ?: LocalDate.now().toEpochDay(), equip.toList(), space, quiet, avoid.toList()))
+            Drafts.clear(this, draftKey); toast("Programma salvato: ${Coach.GOALS[goal]?.first}, $days giorni a settimana da $minutes minuti"); done()
         }.setNegativeButton("Annulla", null)
-    if (cur != null) b.setNeutralButton("Ricomincia") { _, _ -> CoachStore.save(this, CoachPlan(goal, days, minutes, level.toDouble(), noJumps, equip = equip.toList(), space = space, quiet = quiet, avoid = avoid.toList())); CoachStore.setProgram(this, null); done() }
+    if (cur != null) b.setNeutralButton("Ricomincia") { _, _ -> CoachStore.save(this, CoachPlan(goal, days, minutes, level.toDouble(), noJumps, equip = equip.toList(), space = space, quiet = quiet, avoid = avoid.toList())); CoachStore.setProgram(this, null); Drafts.clear(this, draftKey); toast("Programma ricominciato da oggi"); done() }
     b.show()
 }
 
@@ -382,6 +466,8 @@ fun MainActivity.openCoachChat() {
             hint = "Scrivi una domanda…"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             maxLines = 4; background = roundBg(col(R.color.card), 20, col(R.color.stroke)); setPadding(dp(14), dp(10), dp(14), dp(10)); setTextColor(col(R.color.text))
         }
+        // bozza automatica: il messaggio scritto a metà non si perde chiudendo la chat
+        DraftForm(this, "chat_coach", listOf("testo" to input))
         var busy = false
         fun bubble(role: String, text: String) {
             val mine = role == "user"
@@ -397,14 +483,14 @@ fun MainActivity.openCoachChat() {
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(2), 0, dp(8)) }
                     addView(TextView(this@openCoachChat).apply { this.text = plan.name; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
                     val inner = LinearLayout(this@openCoachChat).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
-                    plan.exercises.forEach { e -> val m = Moves.find(e.name); moveRow(inner, m, e.name, exLine(e), m?.let { mm -> { showMove(mm) } }) }
+                    plan.exercises.forEach { e -> val m = Moves.find(e.name); moveRow(inner, m, e.name, exLine(e), onClick = m?.let { mm -> { showMove(mm) } }) }
                     addView(inner)
                     addView(LinearLayout(this@openCoachChat).apply {
                         orientation = LinearLayout.HORIZONTAL
                         addView(MaterialButton(this@openCoachChat).apply { this.text = "▶ Inizia"; isAllCaps = false; setOnClickListener { runPlan(plan, coach = true) } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
                         addView(MaterialButton(this@openCoachChat, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                             this.text = "💾 Salva"; isAllCaps = false
-                            setOnClickListener { Fitness.savePlans(this@openCoachChat, Fitness.plans(this@openCoachChat) + plan.copy(id = Fitness.newPlanId())); toast("✓ Salvata in «Schede»") }
+                            setOnClickListener { Fitness.savePlans(this@openCoachChat, Fitness.plans(this@openCoachChat) + plan.copy(id = Fitness.newPlanId())); toast("✓ Scheda salvata in «Schede»: ${plan.name}") }
                         }, LinearLayout.LayoutParams(0, -2, 1f))
                     })
                 })
@@ -443,7 +529,16 @@ fun MainActivity.openCoachChat() {
                         runOnUiThread {
                             busy = false; body.removeView(thinking)
                             r.onSuccess { a -> chat += "assistant" to a; bubble("assistant", a) }
-                                .onFailure { e -> chat.removeLastOrNull(); body.addView(TextView(this).apply { this.text = "Non sono riuscito a chiedere al coach.\n${e.message}"; textSize = 13.5f; setTextColor(RED); setPadding(dp(6), dp(6), dp(6), dp(6)) }); input.setText(q) }
+                                .onFailure { e ->
+                                    chat.removeLastOrNull()
+                                    body.addView(TextView(this).apply { this.text = "Non sono riuscito a chiedere al coach.\n${e.message}"; textSize = 13.5f; setTextColor(RED); setPadding(dp(6), dp(6), dp(6), dp(2)) })
+                                    body.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                                        this.text = "Riprova"; isAllCaps = false
+                                        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(6), 0, 0, dp(8)) }
+                                        setOnClickListener { send(q) }
+                                    })
+                                    input.setText(q)
+                                }
                             scrollDown()
                         }
                     }
@@ -493,7 +588,7 @@ fun MainActivity.openChallenges() {
 private fun MainActivity.showChallenge(ch: ForTime) {
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(6), dp(20), dp(4)) }
     box.addView(TextView(this).apply { text = ch.note + "\n${ch.rounds} giri di:"; textSize = 14f; setTextColor(col(R.color.text)); setPadding(0, 0, 0, dp(6)) })
-    ch.items.forEach { it -> moveRow(box, it.move, it.label(), it.move?.let { m -> m.how.substringBefore('.') + "." }, it.move?.let { m -> { showMove(m) } }) }
+    ch.items.forEach { it -> moveRow(box, it.move, it.label(), it.move?.let { m -> m.how.substringBefore('.') + "." }, onClick = it.move?.let { m -> { showMove(m) } }) }
     val pb = CoachStore.best(this, ch.id)
     if (pb > 0) box.addView(TextView(this).apply { text = "Il tuo record: ${Challenges.clock(pb)} (${CoachStore.tries(this@showChallenge, ch.id)} volte)"; textSize = 14f; setTextColor(col(R.color.accent)); setPadding(0, dp(8), 0, 0) })
     MaterialAlertDialogBuilder(this).setIcon(dialogIcon("⏱")).setTitle(ch.name).setView(android.widget.ScrollView(this).apply { addView(box) })
@@ -592,12 +687,14 @@ fun MainActivity.aiProgramDialog(done: () -> Unit) {
     val p = CoachStore.plan(this) ?: return coachSetup(null) { aiProgramDialog(done) }
     if (AiKeys.ready(this).isEmpty()) { aiSettings { }; return }
     val extra = field("Richieste (facoltativo): es. «niente salti, voglio rinforzare la schiena»", null, multiline = true).apply { minLines = 2 }
+    val draft = DraftForm(this, "programma_ai", listOf("richieste" to extra))
     val box = form(TextView(this).apply {
         text = "L'AI prepara ${p.days} allenamenti a settimana per 4 settimane, da circa ${p.minutes} minuti, per «${Coach.GOALS[p.goal]?.first}». Tiene conto di attrezzi, spazio, test di forma" +
             (if (AiKeys.sendProfile(this@aiProgramDialog)) ", età e peso." else " (età e peso solo se li permetti nelle impostazioni della chat).")
         textSize = 14f; setTextColor(col(R.color.text)); setPadding(0, 0, 0, dp(10))
     }, extra)
-    MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✨")).setTitle("Programma con l'AI").setView(box).setPositiveButton("Prepara") { _, _ ->
+    draftHint(box, draft.restored)
+    fun generate() {
         val wait = MaterialAlertDialogBuilder(this).setTitle("Sto preparando il programma…").setMessage("Può volerci fino a un minuto.").setCancelable(false).show()
         io.execute {
             val r = CoachAi.ask(this, listOf("user" to Coach.programRequest(p, extra.text.toString())), maxTokens = 6000)
@@ -605,16 +702,20 @@ fun MainActivity.aiProgramDialog(done: () -> Unit) {
                 wait.dismiss()
                 r.onSuccess { text ->
                     val plans = Coach.parseProgram(text)
-                    if (plans == null) MaterialAlertDialogBuilder(this).setTitle("Il programma non si legge").setMessage("L'AI non ha risposto nel formato giusto. Riprova (a volte basta una seconda volta).\n\n" + Coach.withoutPlan(text).take(600)).setPositiveButton("Ok", null).show()
+                    if (plans == null) errorDialog("Il programma non si legge",
+                        "L'AI non ha risposto nel formato giusto. A volte basta una seconda volta.\n\n" + Coach.withoutPlan(text).take(600)) { generate() }
                     else {
+                        draft.done()
                         CoachStore.setProgram(this, Coach.AiProgram(LocalDate.now().toEpochDay(), p.days, plans))
                         MaterialAlertDialogBuilder(this).setTitle("✓ Programma pronto").setMessage("${plans.size} allenamenti. Li trovi giorno per giorno nel coach.\n\n" + Coach.withoutPlan(text).substringBefore("{").trim().take(500))
                             .setPositiveButton("Ok") { _, _ -> done() }.show()
                     }
-                }.onFailure { e -> MaterialAlertDialogBuilder(this).setTitle("Non sono riuscito a chiedere all'AI").setMessage(e.message).setPositiveButton("Ok", null).show() }
+                }.onFailure { e -> errorDialog("Non sono riuscito a chiedere all'AI", e.message) { generate() } }
             }
         }
-    }.setNegativeButton("Annulla", null).show()
+    }
+    MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✨")).setTitle("Programma con l'AI").setView(box)
+        .setPositiveButton("Prepara") { _, _ -> generate() }.setNegativeButton("Annulla", null).show()
 }
 
 // ======================= test di forma =======================

@@ -30,6 +30,8 @@ private fun providerNote(id: String) = when (id) {
  * Le modifiche si applicano con «Salva»; con la freccia indietro si scartano.
  */
 fun MainActivity.openAiSettings(done: () -> Unit = {}) {
+    // le chiavi NON vanno in bozza (restano nel loro archivio): se esci con modifiche non salvate, te lo chiedo
+    var isDirty: () -> Boolean = { false }
     val scr = openScreen("Intelligenza artificiale") { body, _ ->
         hintLabel(body, "L'AI è facoltativa: tutto il resto dell'app funziona anche senza. Incolla la chiave di uno o più servizi (hanno un piano gratuito). Si prova prima quello scelto; se non risponde o hai finito il limite, si passa al successivo.")
         var first = AiKeys.first(this)
@@ -76,7 +78,7 @@ fun MainActivity.openAiSettings(done: () -> Unit = {}) {
                                 if (list.isEmpty()) toast("Nessun modello trovato")
                                 else MaterialAlertDialogBuilder(this@openAiSettings).setTitle("Modelli di ${p.label}")
                                     .setSingleChoiceItems(list.toTypedArray(), list.indexOf(model.text.toString().trim())) { d, w -> model.setText(list[w]); d.dismiss() }.show()
-                            }.onFailure { e -> MaterialAlertDialogBuilder(this@openAiSettings).setTitle("Non riesco a leggere i modelli").setMessage(e.message).setPositiveButton("Ok", null).show() }
+                            }.onFailure { e -> errorDialog("Non riesco a leggere i modelli di ${p.label}", e.message) { b.performClick() } }
                         }
                     }
                 }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
@@ -132,14 +134,28 @@ fun MainActivity.openAiSettings(done: () -> Unit = {}) {
         body.addView(profile)
         hintLabel(body, "Fitness (coach, esercizi, programma): allenamenti, passi e sonno.\nCibo (ricette, menu): allergeni da evitare, obiettivo e calorie del giorno, e le tue preferenze.\nFoto del pasto: la foto va al primo servizio con la chiave che sa leggere le immagini (Gemini, Groq, NVIDIA o OpenRouter). Se non risponde, si prova il successivo.\nMai farmaci, visite, referti o scheda d'emergenza.")
 
+        isDirty = {
+            fields.any { (p, k, m) -> k.text.toString().trim() != AiKeys.key(this, p.id) || m.text.toString().trim() != AiKeys.model(this, p) } ||
+                first != AiKeys.first(this) || style != AiKeys.style(this) || profile.isChecked != AiKeys.sendProfile(this)
+        }
         body.addView(primaryButton("Salva") {
             fields.forEach { (p, k, m) -> AiKeys.save(this, p.id, k.text.toString(), m.text.toString()) }
             AiKeys.setFirst(this, first); AiKeys.setStyle(this, style); AiKeys.setSendProfile(this, profile.isChecked)
-            toast(if (AiKeys.ready(this).isEmpty()) "Salvato (nessuna chiave: l'AI resta spenta)" else "Salvato")
+            toast(if (AiKeys.ready(this).isEmpty()) "Impostazioni AI salvate (nessuna chiave: l'AI resta spenta)" else "Impostazioni AI salvate: " + AiKeys.ready(this).joinToString(", ") { it.label })
             pop()
         })
     }
     scr.onClose = { done() }
+    scr.back = {
+        if (!isDirty()) false
+        else {
+            MaterialAlertDialogBuilder(this).setTitle("Uscire senza salvare?")
+                .setMessage("Hai cambiato chiavi o impostazioni AI e non hai toccato «Salva»: uscendo, le modifiche si perdono.")
+                .setPositiveButton("Esci senza salvare") { _, _ -> pop() }
+                .setNegativeButton("Resta qui", null).show()
+            true
+        }
+    }
 }
 
 /** Una riga sola per dire a che punto è l'AI: per Impostazioni e per le schermate Cibo e Fitness. */
