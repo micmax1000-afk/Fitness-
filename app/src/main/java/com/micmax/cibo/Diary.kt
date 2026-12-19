@@ -50,10 +50,10 @@ private fun levelColor(l: OpenFoodFacts.Level) = when (l) { OpenFoodFacts.Level.
 fun MainActivity.showProductPage(p: OpenFoodFacts.Product) {
     var scr: Scr? = null
     scr = openScreen(p.name.take(26), "Aggiungi", { addProductDialog(p) { pop() } }) { body, _ ->
-        body.addView(TextView(this).apply { text = p.name; textSize = 20f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); setPadding(dp(8), dp(4), dp(8), 0) })
+        body.addView(TextView(this).apply { text = p.name; textSize = Design.TEXT_HEADING; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); setPadding(dp(8), dp(4), dp(8), 0) })
         body.addView(TextView(this).apply {
             text = listOf(p.brand, p.quantity).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Codice ${p.barcode}" }
-            textSize = 13f; setTextColor(col(R.color.muted)); setPadding(dp(8), 0, dp(8), dp(8))
+            textSize = Design.TEXT_BODY; setTextColor(col(R.color.muted)); setPadding(dp(8), 0, dp(8), dp(8))
         })
         body.addView(statRow(
             Triple("Nutri-Score", if (p.nutriScore.isEmpty()) "n.d." else p.nutriScore.uppercase(), if (p.nutriScore.isEmpty()) null else "da A (meglio) a E"),
@@ -62,14 +62,14 @@ fun MainActivity.showProductPage(p: OpenFoodFacts.Product) {
         val warnings = OpenFoodFacts.warnings(p, Food.avoid(this))
         if (warnings.isNotEmpty()) {
             sectionLabel(body, "ATTENZIONE")
-            warnings.forEach { w -> body.addView(TextView(this).apply { text = w; textSize = 15f; setTextColor(col(R.color.text)); setPadding(dp(10), dp(4), dp(10), dp(4)) }) }
+            warnings.forEach { w -> body.addView(TextView(this).apply { text = w; textSize = Design.TEXT_BODY; setTextColor(col(R.color.text)); setPadding(dp(10), dp(4), dp(10), dp(4)) }) }
         }
         sectionLabel(body, "PER 100 G")
         fun nut(label: String, v: Double, unit: String, lvl: OpenFoodFacts.Level? = null) {
             val row = listRow(body, "", label, null) {} as LinearLayout
             (row.getChildAt(0) as View).visibility = View.GONE
             row.addView(TextView(this).apply {
-                text = OpenFoodFacts.fmt(v) + " $unit"; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(lvl?.let { levelColor(it) } ?: col(R.color.text)); setPadding(0, 0, dp(6), 0)
+                text = OpenFoodFacts.fmt(v) + " $unit"; textSize = Design.TEXT_BODY; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(lvl?.let { levelColor(it) } ?: col(R.color.text)); setPadding(0, 0, dp(6), 0)
             })
         }
         nut("Proteine", p.protein100, "g"); nut("Carboidrati", p.carbs100, "g"); nut("di cui zuccheri", p.sugars100, "g", OpenFoodFacts.sugarLevel(p.sugars100))
@@ -84,7 +84,7 @@ fun MainActivity.showProductPage(p: OpenFoodFacts.Product) {
 
 private fun MainActivity.addProductDialog(p: OpenFoodFacts.Product, done: () -> Unit) {
     val grams = field("Quanti grammi?", OpenFoodFacts.fmt(if (p.servingG > 0) p.servingG else 100.0), number = true)
-    val live = TextView(this).apply { textSize = 14f; setPadding(0, dp(8), 0, 0); setTextColor(col(R.color.text)) }
+    val live = TextView(this).apply { textSize = Design.TEXT_BODY; setPadding(0, dp(8), 0, 0); setTextColor(col(R.color.text)) }
     fun update() {
         val g = Calc.num(grams.text.toString()) ?: 0.0
         live.text = "= ${(p.kcal100 * g / 100).toInt()} kcal · P ${OpenFoodFacts.fmt(p.protein100 * g / 100)} g · C ${OpenFoodFacts.fmt(p.carbs100 * g / 100)} g · G ${OpenFoodFacts.fmt(p.fat100 * g / 100)} g"
@@ -148,16 +148,16 @@ fun MainActivity.openDiary() {
             val tot = Food.totals(entries)
             val target = Food.targets(this)
             val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            fun navBtn(t: String, delta: Int) = TextView(this).apply { text = t; textSize = 24f; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(dp(16), dp(4), dp(16), dp(4)); minimumWidth = dp(Design.TOUCH_MIN); minimumHeight = dp(Design.TOUCH_MIN); contentDescription = if (delta < 0) "Giorno precedente" else "Giorno successivo"; pressable(Design.RADIUS_PILL); setOnClickListener { dayOffset += delta; render() } }
+            fun navBtn(t: String, delta: Int) = TextView(this).apply { text = t; textSize = Design.TEXT_HEADING; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(dp(16), dp(4), dp(16), dp(4)); minimumWidth = dp(Design.TOUCH_MIN); minimumHeight = dp(Design.TOUCH_MIN); contentDescription = if (delta < 0) "Giorno precedente" else "Giorno successivo"; pressable(Design.RADIUS_PILL); setOnClickListener { dayOffset += delta; render() } }
             nav.addView(navBtn("‹", -1))
             nav.addView(TextView(this).apply {
                 text = if (dayOffset == 0) "Oggi" else if (dayOffset == -1) "Ieri" else SimpleDateFormat("EEEE d MMMM", Locale.ITALIAN).format(cal.time).replaceFirstChar { it.uppercase() }
-                textSize = 17f; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                textSize = Design.TEXT_TITLE; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             })
             nav.addView(navBtn("›", 1).apply { visibility = if (dayOffset >= 0) View.INVISIBLE else View.VISIBLE })
             body.addView(nav)
             body.addView(TextView(this).apply {
-                text = "${tot.kcal.toInt()}" + (target?.let { " / ${it.kcal} kcal" } ?: " kcal"); textSize = 30f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+                text = "${tot.kcal.toInt()}" + (target?.let { " / ${it.kcal} kcal" } ?: " kcal"); textSize = Design.TEXT_HERO; setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(if (target != null && tot.kcal > target.kcal * 1.1) RED else col(R.color.text)); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0)
             })
             if (target != null) body.addView(progressBar(tot.kcal / target.kcal, if (tot.kcal > target.kcal * 1.1) RED else if (tot.kcal > target.kcal * 0.9) AMBER else col(R.color.primary)))
@@ -198,12 +198,12 @@ fun MainActivity.openWater() {
         fun render() {
             body.removeAllViews()
             val ml = Food.waterMl(this); val goal = Food.waterGoal(this); val glass = Food.glass(this)
-            body.addView(TextView(this).apply { text = "$ml / $goal ml"; textSize = 34f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(if (ml >= goal) GREEN else col(R.color.text)); setPadding(0, dp(10), 0, 0) })
+            body.addView(TextView(this).apply { text = "$ml / $goal ml"; textSize = Design.TEXT_HERO; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(if (ml >= goal) GREEN else col(R.color.text)); setPadding(0, dp(10), 0, 0) })
             body.addView(progressBar(ml.toDouble() / goal, BLUE))
-            body.addView(TextView(this).apply { text = if (ml >= goal) "🎉 Obiettivo raggiunto!" else "Ancora ${goal - ml} ml (${(goal - ml + glass - 1) / glass} bicchieri)"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)) })
+            body.addView(TextView(this).apply { text = if (ml >= goal) "🎉 Obiettivo raggiunto!" else "Ancora ${goal - ml} ml (${(goal - ml + glass - 1) / glass} bicchieri)"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)) })
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)) }
             fun btn(label: String, onClick: () -> Unit) = row.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = label; isAllCaps = false; textSize = 13f; layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }; setOnClickListener { onClick() }
+                text = label; isAllCaps = false; textSize = Design.TEXT_BODY; layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }; setOnClickListener { onClick() }
             })
             btn("💧 +$glass ml") { Food.addWater(this, glass); render() }
             btn("🍼 +500 ml") { Food.addWater(this, 500); render() }
@@ -216,9 +216,9 @@ fun MainActivity.openWater() {
                 days.forEach { (k, v) ->
                     val label = SimpleDateFormat("EEE d", Locale.ITALIAN).format(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(k)!!)
                     val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                    line.addView(TextView(this).apply { text = label; textSize = 13f; setTextColor(col(R.color.muted)) }, LinearLayout.LayoutParams(dp(64), -2))
+                    line.addView(TextView(this).apply { text = label; textSize = Design.TEXT_BODY; setTextColor(col(R.color.muted)) }, LinearLayout.LayoutParams(dp(64), -2))
                     line.addView(progressBar(v / max, if (v >= goal) GREEN else BLUE), LinearLayout.LayoutParams(0, dp(10), 1f))
-                    line.addView(TextView(this).apply { text = "$v"; textSize = 13f; setTextColor(col(R.color.text)); gravity = Gravity.END }, LinearLayout.LayoutParams(dp(52), -2))
+                    line.addView(TextView(this).apply { text = "$v"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.text)); gravity = Gravity.END }, LinearLayout.LayoutParams(dp(52), -2))
                     body.addView(line)
                 }
             }
@@ -282,7 +282,7 @@ fun MainActivity.openCalculator() {
             val age = Nutrition.ageFrom(p.birthYear)
             val t = Nutrition.targets(p.sex, w, p.heightCm, age, p.activity, p.goal)
             sectionLabel(body, "IL TUO RISULTATO")
-            body.addView(TextView(this).apply { text = "${t.kcal} kcal al giorno"; textSize = 28f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(0, dp(8), 0, 0) })
+            body.addView(TextView(this).apply { text = "${t.kcal} kcal al giorno"; textSize = Design.TEXT_HERO; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(0, dp(8), 0, 0) })
             body.addView(statRow(Triple("Proteine", "${t.proteinG} g", null), Triple("Carboidrati", "${t.carbG} g", null), Triple("Grassi", "${t.fatG} g", null)))
             val bmr = Nutrition.bmr(p.sex, w, p.heightCm, age)
             val bmi = Nutrition.bmi(w, p.heightCm); val (lo, hi) = Nutrition.healthyRange(p.heightCm)
@@ -325,7 +325,7 @@ private fun MainActivity.analyzeMeal(file: java.io.File) {
 private fun MainActivity.showMealEstimate(est: MealEstimate) {
     val factors = listOf(0.5 to "½", 1.0 to "1×", 1.5 to "1½", 2.0 to "2×")
     var mult = 1.0
-    val summary = TextView(this).apply { textSize = 16f; setTextColor(col(R.color.text)); setPadding(0, dp(4), 0, dp(8)) }
+    val summary = TextView(this).apply { textSize = Design.TEXT_TITLE; setTextColor(col(R.color.text)); setPadding(0, dp(4), 0, dp(8)) }
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     val buttons = ArrayList<TextView>()
     fun paint() {

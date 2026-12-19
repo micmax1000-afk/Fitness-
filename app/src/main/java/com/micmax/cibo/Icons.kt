@@ -104,11 +104,11 @@ object Icons {
     /** Il colore che l'icona prende da sola (null = quello dell'app). */
     /** Colori semantici dei token (valori leggibili in chiaro e scuro); null = blu primario dell'app. */
     fun tint(e: String): Int? = when (key(e)) {
-        "💧", "🥛", "🍼" -> 0xFF0EA5E9.toInt()          // info/acqua
-        "😴", "🌙", "✨", "🤖" -> 0xFF8B5CF6.toInt()      // sonno e AI (viola)
-        "⚠", "🔥", "🎂" -> 0xFFF59E0B.toInt()            // warning
-        "🆘", "❤", "💓", "🩸" -> 0xFFEF4444.toInt()      // danger/salute
-        "✅" -> 0xFF22C55E.toInt()                        // success: il verde è solo per conferme
+        "💧", "🥛", "🍼" -> 0xFF0369A1.toInt()          // info/acqua
+        "😴", "🌙", "✨", "🤖" -> 0xFF7C3AED.toInt()      // sonno e AI (viola)
+        "⚠", "🔥", "🎂" -> 0xFFB45309.toInt()            // warning
+        "🆘", "❤", "💓", "🩸" -> 0xFFDC2626.toInt()      // danger/salute
+        "✅" -> 0xFF15803D.toInt()                        // success: il verde è solo per conferme
         else -> null
     }
 

@@ -234,10 +234,10 @@ class LineChartView(context: Context) : android.view.View(context) {
     var bandHi: Double? = null
     var bandLabel = "fascia sana"
     var unit = ""
-    var color1 = 0xFF2EA66A.toInt()
-    var color2 = 0xFF3B6CF5.toInt()
+    var color1 = 0xFF0B84E5.toInt()
+    var color2 = 0xFF0369A1.toInt()
     var gridColor = 0x33888888
-    var textColor = 0xFF888888.toInt()
+    var textColor = 0xFF54637E.toInt()
     private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private var sel = -1
 

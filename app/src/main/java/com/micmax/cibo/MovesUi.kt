@@ -24,7 +24,7 @@ class MoveView(c: Context, var move: Move?, private val animate: Boolean = true,
     private val nose = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = accent }
     private val floor = Paint(near).apply { color = c.col(R.color.stroke) }
     private val wall = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = c.col(R.color.stroke) }
-    private val gear = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; color = 0xFF64748B.toInt() }
+    private val gear = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; color = 0xFF54637E.toInt() }
     private val band = Paint(near).apply { color = accent }
     private val shine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xCCFFFFFF.toInt() }
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x55000000 }
@@ -201,13 +201,13 @@ fun Context.moveRow(parent: LinearLayout, m: Move?, title: String, sub: String?,
         if (onClick != null) { contentDescription = if (sub.isNullOrBlank()) title else "$title. $sub"; pressable(); setOnClickListener { onClick() } }
     }
     if (m != null) r.addView(MoveView(this, m, animate = false).apply { background = roundBg(col(R.color.icbg), 12) }, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(12) })
-    else r.addView(TextView(this).apply { text = "🏋️"; textSize = 22f; gravity = Gravity.CENTER; background = roundBg(col(R.color.icbg), 12) }, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(12) })
+    else r.addView(TextView(this).apply { text = "🏋️"; textSize = Design.TEXT_HEADING; gravity = Gravity.CENTER; background = roundBg(col(R.color.icbg), 12) }, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(12) })
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     col.addView(TextView(this).apply { text = title; textSize = Design.TEXT_TITLE; setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD) })
     if (!sub.isNullOrBlank()) col.addView(TextView(this).apply { text = sub; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)) })
     r.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
     if (onMenu != null) r.addView(TextView(this).apply {
-        text = "⋯"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); contentDescription = "Altre azioni: $title"
+        text = "⋯"; textSize = Design.TEXT_HEADING; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); contentDescription = "Altre azioni: $title"
         pressable(Design.RADIUS_PILL); setOnClickListener { onMenu() }
     }, LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN)))
     parent.addView(r)
@@ -230,10 +230,10 @@ fun MainActivity.showMove(m: Move) {
         }
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(2))
-            tags.take(4).forEach { t -> addView(TextView(this@showMove).apply { text = t; textSize = 12f; setTextColor(col(R.color.text)); setPadding(dp(9), dp(4), dp(9), dp(4)); background = roundBg(col(R.color.card), 12, col(R.color.stroke)) },
+            tags.take(4).forEach { t -> addView(TextView(this@showMove).apply { text = t; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.text)); setPadding(dp(9), dp(4), dp(9), dp(4)); background = roundBg(col(R.color.card), 12, col(R.color.stroke)) },
                 LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(3), 0, dp(3), 0) }) }
         })
-        body.addView(TextView(this).apply { text = m.how; textSize = 15f; setTextColor(col(R.color.text)); setPadding(dp(6), dp(10), dp(6), dp(4)) })
+        body.addView(TextView(this).apply { text = m.how; textSize = Design.TEXT_BODY; setTextColor(col(R.color.text)); setPadding(dp(6), dp(10), dp(6), dp(4)) })
         if (info.primary.isNotEmpty()) {
             sectionLabel(body, "MUSCOLI")
             body.addView(MuscleMapView(this, info.primary, info.secondary), LinearLayout.LayoutParams(-1, dp(190)))
@@ -245,13 +245,13 @@ fun MainActivity.showMove(m: Move) {
         fun list(title: String, items: List<String>, numbered: Boolean) {
             if (items.isEmpty()) return
             sectionLabel(body, title)
-            items.forEachIndexed { k, t -> body.addView(TextView(this).apply { text = (if (numbered) "${k + 1}. " else "✕  ") + t; textSize = 15f; setTextColor(col(R.color.text)); setPadding(dp(6), dp(3), dp(6), dp(3)) }) }
+            items.forEachIndexed { k, t -> body.addView(TextView(this).apply { text = (if (numbered) "${k + 1}. " else "✕  ") + t; textSize = Design.TEXT_BODY; setTextColor(col(R.color.text)); setPadding(dp(6), dp(3), dp(6), dp(3)) }) }
         }
         list("COME SI FA", info.steps, true)
         list("ERRORI DA EVITARE", info.mistakes, false)
         if (info.cue.isNotBlank() || info.breath.isNotBlank()) {
             sectionLabel(body, "RESPIRO E CONSIGLIO")
-            body.addView(TextView(this).apply { text = "🫁 ${info.breath}" + if (info.cue.isNotBlank()) "\n💡 ${info.cue}" else ""; textSize = 15f; setTextColor(col(R.color.text)); setPadding(dp(6), dp(3), dp(6), dp(3)) })
+            body.addView(TextView(this).apply { text = "🫁 ${info.breath}" + if (info.cue.isNotBlank()) "\n💡 ${info.cue}" else ""; textSize = Design.TEXT_BODY; setTextColor(col(R.color.text)); setPadding(dp(6), dp(3), dp(6), dp(3)) })
         }
         if (info.easier != null || info.harder != null) {
             sectionLabel(body, "VARIANTI")
@@ -327,10 +327,10 @@ fun MainActivity.openMoves() {
                 var lv = filterLevel + 1
                 var eq = equipIds.indexOf(filterEquip).coerceAtLeast(0)
                 val box = form(et)
-                box.addView(TextView(this).apply { text = "Livello"; textSize = 13f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, dp(4)) })
-                levels.forEachIndexed { i, t -> box.addView(TextView(this).apply { text = (if (i == lv) "● " else "○ ") + t; textSize = 15f; setPadding(dp(4), dp(6), 0, dp(6)); setOnClickListener { lv = i; (it as TextView).text = "● $t" } }) }
-                box.addView(TextView(this).apply { text = "Attrezzo"; textSize = 13f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, dp(4)) })
-                equips.forEachIndexed { i, t -> box.addView(TextView(this).apply { text = (if (i == eq) "● " else "○ ") + t; textSize = 15f; setPadding(dp(4), dp(6), 0, dp(6)); setOnClickListener { eq = i } }) }
+                box.addView(TextView(this).apply { text = "Livello"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, dp(4)) })
+                levels.forEachIndexed { i, t -> box.addView(TextView(this).apply { text = (if (i == lv) "● " else "○ ") + t; textSize = Design.TEXT_BODY; setPadding(dp(4), dp(6), 0, dp(6)); setOnClickListener { lv = i; (it as TextView).text = "● $t" } }) }
+                box.addView(TextView(this).apply { text = "Attrezzo"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, dp(4)) })
+                equips.forEachIndexed { i, t -> box.addView(TextView(this).apply { text = (if (i == eq) "● " else "○ ") + t; textSize = Design.TEXT_BODY; setPadding(dp(4), dp(6), 0, dp(6)); setOnClickListener { eq = i } }) }
                 MaterialAlertDialogBuilder(this).setTitle("Cerca e filtra").setView(box)
                     .setPositiveButton("Applica") { _, _ -> query = et.text.toString().trim().lowercase(); filterLevel = lv - 1; filterEquip = equipIds.getOrElse(eq) { "" }; render() }
                     .setNeutralButton("Azzera") { _, _ -> query = ""; filterLevel = -1; filterEquip = ""; render() }
@@ -425,10 +425,10 @@ fun MainActivity.openGenerator(start: Moves.Goal? = null) {
                     addView(plainIcon(g.emoji, 28, if (sel) col(R.color.primary) else col(R.color.muted)).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8) })
                     addView(LinearLayout(this@openGenerator).apply {
                         orientation = LinearLayout.VERTICAL
-                        addView(TextView(this@openGenerator).apply { text = g.label; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
+                        addView(TextView(this@openGenerator).apply { text = g.label; textSize = Design.TEXT_BODY; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
                         addView(TextView(this@openGenerator).apply { text = g.sub; textSize = 12.5f; setTextColor(col(R.color.muted)) })
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                    if (sel) addView(TextView(this@openGenerator).apply { text = "✓"; textSize = 18f; setTextColor(col(R.color.accent)) })
+                    if (sel) addView(TextView(this@openGenerator).apply { text = "✓"; textSize = Design.TEXT_TITLE; setTextColor(col(R.color.accent)) })
                     minimumHeight = dp(Design.TOUCH_MIN); contentDescription = "${g.label}. ${g.sub}"; pressable(); setOnClickListener { goal = g; seed = System.currentTimeMillis(); save(); render() }
                 })
             }
@@ -511,7 +511,7 @@ private fun MainActivity.previewCustomMove(m: Move, info: MoveInfo, desc: String
             "\n" + (if (m.secs > 0 && m.reps == 0) "${m.secs} secondi" else "${m.reps} ripetizioni") + if (m.perSide) " per lato" else ""
         textSize = 13.5f; setTextColor(col(R.color.muted))
     })
-    box.addView(TextView(this).apply { text = "Il disegno lo fa l'AI: se non ti convince, tocca «Rifai»."; textSize = 12f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0) })
+    box.addView(TextView(this).apply { text = "Il disegno lo fa l'AI: se non ti convince, tocca «Rifai»."; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0) })
     MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✨")).setTitle(m.name).setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton("Salva") { _, _ -> CustomMoves.add(this, CustomMoves.Entry(m, info)); Drafts.clear(this, "esercizio_ai"); toast("✓ Esercizio salvato: «${m.name}» è nel catalogo"); pop(); openMoves() }
         .setNeutralButton("Rifai") { _, _ -> createMoveDialog(desc) }

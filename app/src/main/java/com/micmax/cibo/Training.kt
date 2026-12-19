@@ -125,4 +125,20 @@ object Fitness {
     fun setTabataSetting(c: Context, key: String, v: Int) = prefs(c).edit().putInt("tb_$key", v).apply()
 
     fun dayName(minutes: Int) = "%d min".format(Locale.ITALIAN, minutes)
+
+    // ---------- navigazione nella scheda (1.12.0: AVANTI / INDIETRO) ----------
+    /** Posizione successiva (esercizio, serie) o null se la scheda è finita. */
+    fun nextPos(sets: List<Int>, exI: Int, setI: Int): Pair<Int, Int>? = when {
+        exI !in sets.indices -> null
+        setI + 1 < sets[exI] -> exI to setI + 1
+        exI + 1 < sets.size -> (exI + 1) to 0
+        else -> null
+    }
+    /** Posizione precedente (esercizio, serie) o null se sei alla prima serie. */
+    fun prevPos(sets: List<Int>, exI: Int, setI: Int): Pair<Int, Int>? = when {
+        exI !in sets.indices -> null
+        setI > 0 -> exI to setI - 1
+        exI > 0 -> (exI - 1) to (sets[exI - 1] - 1).coerceAtLeast(0)
+        else -> null
+    }
 }

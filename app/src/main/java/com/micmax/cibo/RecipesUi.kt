@@ -105,10 +105,10 @@ fun MainActivity.showRecipe(r: Recipe) {
             body.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = roundBg(col(R.color.stroke), 14); clipToOutline = true; Img.load(img, this) },
                 LinearLayout.LayoutParams(-1, dp(190)).apply { setMargins(dp(6), 0, dp(6), dp(8)) })
         }
-        body.addView(TextView(this).apply { text = r.title; textSize = 22f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); setPadding(dp(8), 0, dp(8), dp(4)) })
+        body.addView(TextView(this).apply { text = r.title; textSize = Design.TEXT_HEADING; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); setPadding(dp(8), 0, dp(8), dp(4)) })
         body.addView(TextView(this).apply {
             text = listOf(r.time, r.servings.takeIf { it.isNotBlank() }?.let { "$it porzioni" } ?: "").filter { it.isNotBlank() }.joinToString(" · ")
-            textSize = 14f; setTextColor(col(R.color.muted)); setPadding(dp(8), 0, dp(8), dp(8))
+            textSize = Design.TEXT_BODY; setTextColor(col(R.color.muted)); setPadding(dp(8), 0, dp(8), dp(8))
         })
         val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(6), 0, dp(6), 0) }
         btns.addView(MaterialButton(this).apply { text = "Modalità cucina"; isAllCaps = false; layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) }; setOnClickListener { cookingMode(r) } })
@@ -122,11 +122,11 @@ fun MainActivity.showRecipe(r: Recipe) {
         })
         body.addView(btns)
         sectionLabel(body, "INGREDIENTI · ${r.ingredients.size}")
-        r.ingredients.forEach { ing -> body.addView(CheckBox(this).apply { text = ing; textSize = 16f; setTextColor(col(R.color.text)); setPadding(dp(4), dp(2), 0, dp(2)) }) }
+        r.ingredients.forEach { ing -> body.addView(CheckBox(this).apply { text = ing; textSize = Design.TEXT_TITLE; setTextColor(col(R.color.text)); setPadding(dp(4), dp(2), 0, dp(2)) }) }
         sectionLabel(body, "PROCEDIMENTO")
-        r.steps.forEachIndexed { i, st -> body.addView(TextView(this).apply { text = "${i + 1}.  $st"; textSize = 16f; setTextColor(col(R.color.text)); setLineSpacing(0f, 1.2f); setPadding(dp(10), dp(6), dp(8), dp(6)) }) }
+        r.steps.forEachIndexed { i, st -> body.addView(TextView(this).apply { text = "${i + 1}.  $st"; textSize = Design.TEXT_TITLE; setTextColor(col(R.color.text)); setLineSpacing(0f, 1.2f); setPadding(dp(10), dp(6), dp(8), dp(6)) }) }
         if (r.url.isNotBlank()) body.addView(TextView(this).apply {
-            text = "Fonte: ${r.url.substringAfter("://").substringBefore('/')} ›"; textSize = 13f; setPadding(dp(10), dp(14), 0, 0); setTextColor(col(R.color.accent))
+            text = "Fonte: ${r.url.substringAfter("://").substringBefore('/')} ›"; textSize = Design.TEXT_BODY; setPadding(dp(10), dp(14), 0, 0); setTextColor(col(R.color.accent))
             setOnClickListener { openRecipeWeb(r.url) }
         })
     }
@@ -138,13 +138,13 @@ fun MainActivity.cookingMode(r: Recipe) {
     var step = 0
     val dialog = androidx.appcompat.app.AppCompatDialog(this, R.style.Theme_Cibo)
     val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF111317.toInt()); setPadding(dp(22), dp(20), dp(22), dp(20)) }
-    val counter = TextView(this).apply { textSize = 16f; setTextColor(0xFF9AA0A8.toInt()) }
-    val stepText = TextView(this).apply { textSize = 28f; setTextColor(android.graphics.Color.WHITE); setLineSpacing(0f, 1.25f) }
+    val counter = TextView(this).apply { textSize = Design.TEXT_TITLE; setTextColor(0xFF9AA0A8.toInt()) }
+    val stepText = TextView(this).apply { textSize = Design.TEXT_HERO; setTextColor(android.graphics.Color.WHITE); setLineSpacing(0f, 1.25f) }
     val scroll = android.widget.ScrollView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f); addView(stepText) }
     fun show() { counter.text = "Passaggio ${step + 1} di ${r.steps.size} · ${r.title}"; stepText.text = r.steps[step] }
     val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     fun big(label: String, on: () -> Unit) = nav.addView(MaterialButton(this).apply {
-        text = label; textSize = 20f; isAllCaps = false; layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f).apply { setMargins(dp(4), 0, dp(4), 0) }; setOnClickListener { on() }
+        text = label; textSize = Design.TEXT_HEADING; isAllCaps = false; layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f).apply { setMargins(dp(4), 0, dp(4), 0) }; setOnClickListener { on() }
     })
     big("‹ Indietro") { if (step > 0) { step--; show() } }
     big("Leggi") { speak(r.steps[step]) }
@@ -261,14 +261,14 @@ fun MainActivity.openShopping() {
                 body.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                     addView(CheckBox(this@openShopping).apply {
-                        text = it0.text; textSize = 17f; isChecked = it0.done; setTextColor(col(if (it0.done) R.color.muted else R.color.text))
+                        text = it0.text; textSize = Design.TEXT_TITLE; isChecked = it0.done; setTextColor(col(if (it0.done) R.color.muted else R.color.text))
                         paintFlags = if (it0.done) paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and android.graphics.Paint.STRIKE_THRU_TEXT_FLAG.inv()
                         setPadding(dp(4), dp(8), 0, dp(8)); minimumHeight = dp(Design.TOUCH_MIN)
                         setOnCheckedChangeListener { _, on -> Plan.saveShopping(this@openShopping, Plan.shopping(this@openShopping).map { if (it.id == it0.id) it.copy(done = on) else it }); render() }
                         setOnLongClickListener { removeItem(); true }
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(TextView(this@openShopping).apply {
-                        text = "⋯"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
+                        text = "⋯"; textSize = Design.TEXT_HEADING; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
                         contentDescription = "Altre azioni: ${it0.text}"
                         pressable(Design.RADIUS_PILL)
                         setOnClickListener {
@@ -324,11 +324,11 @@ fun MainActivity.createRecipeWithAI() {
     val prefs = arrayOf("Veloce (max 25 min)", "Poco sporco / pochi piatti", "Vegetariano", "Più proteine", "Budget basso")
     val checked = BooleanArray(prefs.size) { false }
     val box = form(kcalEt)
-    box.addView(TextView(this).apply { text = "Preferenze (facoltative)"; textSize = 13f; setTextColor(col(R.color.muted)); setPadding(0, dp(12), 0, dp(4)) })
+    box.addView(TextView(this).apply { text = "Preferenze (facoltative)"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.muted)); setPadding(0, dp(12), 0, dp(4)) })
     prefs.forEachIndexed { i, label ->
         box.addView(CheckBox(this).apply { text = label; isChecked = checked[i]; setOnCheckedChangeListener { _, on -> checked[i] = on } })
     }
-    box.addView(TextView(this).apply { text = "Allergeni da evitare: $avoid"; textSize = 12f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0) })
+    box.addView(TextView(this).apply { text = "Allergeni da evitare: $avoid"; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0) })
 
     MaterialAlertDialogBuilder(this).setTitle("Crea ricette con AI")
         .setMessage("Genero 2-3 ricette semplici e veloci per il tuo obiettivo ($goalName).")
