@@ -45,7 +45,7 @@ fun MainActivity.lookupProduct(barcode: String) {
 }
 
 private fun nutriColor(g: String) = when (g) { "a" -> 0xFF038141.toInt(); "b" -> 0xFF85BB2F.toInt(); "c" -> 0xFFFECB02.toInt(); "d" -> 0xFFEE8100.toInt(); "e" -> 0xFFE63E11.toInt(); else -> 0xFF9CA3AF.toInt() }
-private fun levelColor(l: OpenFoodFacts.Level) = when (l) { OpenFoodFacts.Level.LOW -> GREEN; OpenFoodFacts.Level.MEDIUM -> AMBER; OpenFoodFacts.Level.HIGH -> RED }
+private fun MainActivity.levelColor(l: OpenFoodFacts.Level) = when (l) { OpenFoodFacts.Level.LOW -> GREEN; OpenFoodFacts.Level.MEDIUM -> AMBER; OpenFoodFacts.Level.HIGH -> RED }
 
 fun MainActivity.showProductPage(p: OpenFoodFacts.Product) {
     var scr: Scr? = null

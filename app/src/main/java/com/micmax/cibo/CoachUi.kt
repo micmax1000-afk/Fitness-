@@ -87,8 +87,17 @@ object AiKeys {
     }
 
     fun model(c: Context, p: Coach.Provider) = prefs(c).getString("model_${p.id}", null)?.takeIf { it.isNotBlank() } ?: p.model
-    fun save(c: Context, id: String, key: String, model: String) =
-        prefs(c).edit().putString("key_$id", AiKeyStore.encodeForSave(key)).putString("model_$id", model.trim()).apply()
+    /** true se c'è una chiave salvata ma non leggibile (Keystore cambiato): non va cancellata da un Salva. */
+    fun unreadable(c: Context, id: String): Boolean {
+        val stored = prefs(c).getString("key_$id", "").orEmpty()
+        return stored.isNotBlank() && AiKeyStore.decode(stored) { }.isBlank()
+    }
+    fun save(c: Context, id: String, key: String, model: String) {
+        val e = prefs(c).edit().putString("model_$id", model.trim())
+        // campo vuoto + chiave salvata non leggibile = tieni quella salvata, non distruggerla in silenzio
+        if (!(key.isBlank() && unreadable(c, id))) e.putString("key_$id", AiKeyStore.encodeForSave(key))
+        e.apply()
+    }
     /** Ordine in cui provarli: prima quello scelto, poi gli altri che hanno una chiave. */
     fun first(c: Context) = prefs(c).getString("first", "groq") ?: "groq"
     fun setFirst(c: Context, id: String) = prefs(c).edit().putString("first", id).apply()
@@ -509,7 +518,10 @@ fun MainActivity.openCoachChat() {
                         addView(MaterialButton(this@openCoachChat).apply { this.text = "▶ Inizia"; isAllCaps = false; setOnClickListener { runPlan(plan, coach = true) } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
                         addView(MaterialButton(this@openCoachChat, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                             this.text = "💾 Salva"; isAllCaps = false
-                            setOnClickListener { Fitness.savePlans(this@openCoachChat, Fitness.plans(this@openCoachChat) + plan.copy(id = Fitness.newPlanId())); toast("✓ Scheda salvata in «Schede»: ${plan.name}") }
+                            setOnClickListener {
+                                Fitness.savePlans(this@openCoachChat, Fitness.plans(this@openCoachChat) + plan.copy(id = Fitness.newPlanId()))
+                                toast("✓ Scheda salvata in «Schede»: ${plan.name}"); isEnabled = false; this.text = "✓ Salvata"
+                            }
                         }, LinearLayout.LayoutParams(0, -2, 1f))
                     })
                 })

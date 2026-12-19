@@ -479,11 +479,13 @@ class TrainingTest {
         assertEquals(67.5, w.first, 0.01); assertEquals(-0.5, w.second, 0.01); assertEquals(3, w.third)
         assertNull(ProgressCalc.weightSummary(emptyList()))
         // sonno: l'orologio vince, altrimenti le ore a mano
-        val hc = listOf(Hc.Day("2026-12-18", sleepMin = 420), Hc.Day("2026-12-19", sleepMin = 480))
-        assertEquals(listOf(7.0, 8.0), ProgressCalc.sleepHours(hc, listOf(Measure("s", "sonno", 6.0, null, now))))
-        assertEquals(listOf(6.0), ProgressCalc.sleepHours(emptyList(), listOf(Measure("s", "sonno", 6.0, null, now))))
+        val hcNow = java.util.Calendar.getInstance().apply { set(2026, 11, 19, 12, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+        val hc = listOf(Hc.Day("2026-12-18", sleepMin = 420), Hc.Day("2026-12-19", sleepMin = 480), Hc.Day("2026-11-01", sleepMin = 600))
+        assertEquals(listOf(7.0, 8.0), ProgressCalc.sleepHours(hc, listOf(Measure("s", "sonno", 6.0, null, hcNow)), now = hcNow))
+        assertEquals(listOf(6.0), ProgressCalc.sleepHours(emptyList(), listOf(Measure("s", "sonno", 6.0, null, hcNow)), now = hcNow))
+        assertTrue(ProgressCalc.sleepHours(emptyList(), listOf(Measure("s", "sonno", -3.0, null, hcNow)), now = hcNow).isEmpty())
         assertTrue(ProgressCalc.sleepHours(emptyList(), emptyList()).isEmpty())
-        assertEquals(8000.0, ProgressCalc.stepsAverage(listOf(Hc.Day("a", steps = 0), Hc.Day("b", steps = 8000)))!!, 0.01)
+        assertEquals(8000.0, ProgressCalc.stepsAverage(listOf(Hc.Day("2026-12-19", steps = 8000), Hc.Day("2026-11-01", steps = 20000)), now = hcNow)!!, 0.01)
         assertNull(ProgressCalc.stepsAverage(emptyList()))
     }
 
@@ -492,8 +494,11 @@ class TrainingTest {
         val times = listOf(now, now - 10 * day, now - 40 * day)
         assertEquals(2, ProgressCalc.workoutsIn(times, now))
         val acts = listOf(Act("a", "manual", "Corsa", now, 30), Act("b", "manual", "Vecchia", now - 40 * day, 90))
+        // stessa sessione app+orologio: minuti contati una volta sola
         val watch = listOf(Hc.Exercise(now, now + 20 * 60_000L, "Corsa", ""))
-        assertEquals(50, ProgressCalc.workoutMinutes(acts, watch, now))
+        assertEquals(30, ProgressCalc.workoutMinutes(acts, watch, now))
+        val watch2 = listOf(Hc.Exercise(now - 5 * day, now - 5 * day + 20 * 60_000L, "Corsa", ""))
+        assertEquals(50, ProgressCalc.workoutMinutes(acts, watch2, now))
         assertTrue(ProgressCalc.isEmpty(emptyList(), emptyMap(), emptyList(), emptyList(), emptyList()))
         assertFalse(ProgressCalc.isEmpty(emptyList(), emptyMap(), emptyList(), listOf(now), emptyList()))
         assertEquals("8h", Food.sleepGoalLabel(480)); assertEquals("7h30", Food.sleepGoalLabel(450))
@@ -546,5 +551,30 @@ class TrainingTest {
         assertEquals(1 to 1, Fitness.prevPos(sets, 2, 0))
         assertNull(Fitness.prevPos(sets, 0, 0))
         assertNull(Fitness.prevPos(emptyList(), 0, 0))
+    }
+}
+
+class QaTest {
+    @Test fun parseExercisesRejectsZero() {
+        assertTrue(Fitness.parseExercises("Squat 0x12").isEmpty())
+        assertTrue(Fitness.parseExercises("Squat 3x0").isEmpty())
+        assertTrue(Fitness.parseExercises("Plank 3x0s").isEmpty())
+        assertEquals(1, Fitness.parseExercises("Squat 3x12").size)
+    }
+    @Test fun sanitizePlansDropsBroken() {
+        val broken = listOf(
+            null,
+            WorkoutPlan("a", "Ok", listOf(Ex("Squat", 3, 12, 45), Ex("Zero", 0, 0, -5))),
+            WorkoutPlan("a", "Duplicata", listOf(Ex("Squat", 3, 12, 45))),
+            WorkoutPlan("b", "", listOf(Ex("Squat", 3, 12, 45))),
+            WorkoutPlan("c", "Vuota", emptyList()),
+            WorkoutPlan("d", "Negativa", listOf(Ex("Squat", -2, -10, 9999, Double.NaN))))
+        val out = Fitness.sanitizePlans(broken)
+        assertEquals(listOf("a"), out.map { it.id })
+        assertEquals(1, out[0].exercises.size)
+    }
+    @Test fun tabataClampsRounds() {
+        assertEquals(50, Fitness.tabata(0, 20, 0, 100000).size)
+        assertTrue(Fitness.tabata(0, 0, 0, 1).all { it.seconds >= 1 })
     }
 }

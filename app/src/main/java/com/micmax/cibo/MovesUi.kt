@@ -449,8 +449,11 @@ fun MainActivity.openGenerator(start: Moves.Goal? = null) {
                 fun b(t: String, f: () -> Unit) = MaterialButton(this@openGenerator, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { text = t; isAllCaps = false; setOnClickListener { f() } }
                 addView(b("🔀 Un'altra") { seed = System.currentTimeMillis(); render() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
                 addView(b("💾 Salva tra le schede") {
-                    Fitness.savePlans(this@openGenerator, Fitness.plans(this@openGenerator) + plan)
-                    toast("✓ Scheda salvata in «Schede»: ${plan.name}"); seed = System.currentTimeMillis()
+                    if (Fitness.plans(this@openGenerator).none { it.id == plan.id }) {
+                        Fitness.savePlans(this@openGenerator, Fitness.plans(this@openGenerator) + plan)
+                        toast("✓ Scheda salvata in «Schede»: ${plan.name}")
+                    } else toast("Scheda già salvata")
+                    seed = System.currentTimeMillis(); render()
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             })
             hintLabel(body, "La scheda la compone l'app, sul telefono, dal suo catalogo di esercizi: niente internet. Con «Un'altra» cambia gli esercizi. Se senti dolore, fermati.")
@@ -467,7 +470,11 @@ object CustomMoves {
     private fun prefs(c: Context) = c.getSharedPreferences("allenamento", Context.MODE_PRIVATE)
     fun entries(c: Context): List<Entry> = runCatching {
         com.google.gson.Gson().fromJson<List<Entry>>(prefs(c).getString("custom_moves", null), object : com.google.gson.reflect.TypeToken<List<Entry>>() {}.type)
-    }.getOrNull().orEmpty().filter { it.move != null && it.info != null && it.move.frames != null && it.move.frames.size >= 2 }
+    }.getOrNull().orEmpty().filterNotNull().filter { e ->
+        val m = e.move as Move?; val i = e.info as MoveInfo?
+        m != null && i != null && (m.id as String?)?.isNotBlank() == true && (m.name as String?)?.isNotBlank() == true &&
+            (m.keys as List<String?>?)?.all { it != null } == true && (m.frames as List<*>?)?.let { it.size >= 2 && it.all { f -> f != null } } == true
+    }
     fun load(c: Context) { val l = entries(c); Moves.setCustom(l.map { it.move }); MoveInfos.setCustom(l.associate { it.move.id to it.info }) }
     fun add(c: Context, e: Entry) { prefs(c).edit().putString("custom_moves", com.google.gson.Gson().toJson(entries(c).filter { it.move.id != e.move.id } + e)).apply(); load(c) }
     fun remove(c: Context, id: String) { prefs(c).edit().putString("custom_moves", com.google.gson.Gson().toJson(entries(c).filter { it.move.id != id })).apply(); load(c) }

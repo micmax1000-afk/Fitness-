@@ -683,8 +683,13 @@ class MainActivity : AppCompatActivity() {
     fun importData() {
         pickFile { uri ->
             io.execute {
-                val text = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-                val r = text?.let { Backup.import(this, it) }
+                val text = runCatching {
+                    contentResolver.openInputStream(uri)!!.use { input ->
+                        val bytes = input.readBytes()
+                        if (bytes.size > 20_000_000) null else bytes.toString(Charsets.UTF_8)
+                    }
+                }.getOrNull()
+                val r = text?.let { runCatching { Backup.import(this, it) }.getOrNull() }
                 runOnUiThread {
                     if (r == null) toast("Questo file non contiene dati di Cibo e ricette")
                     else { MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✅")).setTitle("Dati importati").setMessage("${r.entries} cibi nel diario, ${r.recipes} ricette, ${r.days} giorni di acqua, ${r.measures} misure, ${r.meds} farmaci, ${r.visits} visite, ${r.acts} allenamenti.").setPositiveButton("Ok", null).show(); refreshTop() }
@@ -731,15 +736,10 @@ class MainActivity : AppCompatActivity() {
         Selftest.run(this, action)
     }
 
-    companion object {
-        const val GREEN = 0xFF15803D.toInt()   // = R.color.success
-        const val AMBER = 0xFFB45309.toInt()   // = R.color.warning
-        const val RED = 0xFFDC2626.toInt()
-        const val BLUE = 0xFF0369A1.toInt()   // = R.color.info
-    }
 }
 
-val GREEN get() = MainActivity.GREEN
-val AMBER get() = MainActivity.AMBER
-val RED get() = MainActivity.RED
-val BLUE get() = MainActivity.BLUE
+/** Colori semantici dai token chiaro/scuro (mai costanti del tema chiaro su fondo scuro). */
+val MainActivity.GREEN get() = col(R.color.success)
+val MainActivity.AMBER get() = col(R.color.warning)
+val MainActivity.RED get() = col(R.color.danger)
+val MainActivity.BLUE get() = col(R.color.info)
