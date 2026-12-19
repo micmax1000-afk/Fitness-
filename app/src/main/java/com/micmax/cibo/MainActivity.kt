@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
     fun header(title: String, action: String?, onAction: (() -> Unit)?, back: Boolean = true, onBack: (() -> Unit)? = null, actionDesc: String? = null): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(12), dp(8))
         if (back) addView(TextView(this@MainActivity).apply {
-            text = "‹"; textSize = 32f; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); contentDescription = "Indietro"
+            text = "‹"; textSize = Design.TEXT_HERO; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); contentDescription = "Indietro"
             pressable(Design.RADIUS_PILL); setOnClickListener { (onBack ?: { pop() })() }
         }, LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN)))
         // titoli lunghi: più piccoli e su due righe, invece di tagliarli
@@ -374,7 +374,7 @@ class MainActivity : AppCompatActivity() {
                         })
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(TextView(this@MainActivity).apply {
-                        text = "›"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
+                        text = "›"; textSize = Design.TEXT_HEADING; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     }, LinearLayout.LayoutParams(dp(16), -2))
                 }, android.widget.GridLayout.LayoutParams().apply {
@@ -418,7 +418,7 @@ class MainActivity : AppCompatActivity() {
                     })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(TextView(this@MainActivity).apply {
-                    text = "›"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
+                    text = "›"; textSize = Design.TEXT_HEADING; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(dp(20), -2))
             })
@@ -509,14 +509,19 @@ class MainActivity : AppCompatActivity() {
             )))
             body.addView(summary)
 
-            sectionLabel(body, "DA DOVE VUOI INIZIARE?")
-            // 1.10.0: parte davvero (scheda coach di oggi o sfida), altrimenti scelta rapida in un tocco
+            // 1.12.0: home essenziale, in ordine di importanza. Riepilogo vero qui sopra,
+            // poi l'azione principale, poi solo quattro accessi. Coach, Passi, Sonno,
+            // Coach AI e «Tutto l'allenamento» restano raggiungibili: anelli del riepilogo
+            // (Passi/Allenamenti/Sonno), scelta di «Inizia allenamento», Progressi e hub.
             val today = coachToday()
             body.addView(TextView(this).apply {
-                text = "▶   Inizia allenamento"; textSize = 18f; gravity = Gravity.CENTER
+                text = "▶  INIZIA ALLENAMENTO"; textSize = Design.TEXT_HEADING; gravity = Gravity.CENTER
+                letterSpacing = 0.02f
                 setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.onprimary))
                 background = primaryBg()
-                setPadding(dp(12), dp(16), dp(12), dp(16)); minimumHeight = dp(Design.TOUCH_MIN)
+                setPadding(dp(Design.SPACE_M), dp(Design.SPACE_L), dp(Design.SPACE_M), dp(Design.SPACE_L))
+                minimumHeight = dp(Design.BUTTON_H_BIG)
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(Design.SPACE_L) }
                 contentDescription = "Inizia allenamento. " + today.label
                 pressable(); setOnClickListener { startWorkout() }
             })
@@ -525,16 +530,9 @@ class MainActivity : AppCompatActivity() {
             actionCards(listOf(
                 HomeAction("📋", "Le mie schede", "I tuoi programmi", col(R.color.primary)) { openPlans() },
                 HomeAction("🏋️", "Esercizi", "Scopri gli esercizi", col(R.color.warning)) { openMoves() },
-                HomeAction("👤", "Coach", "Il tuo personal trainer", col(R.color.ai)) { openCoach() },
                 HomeAction("⏱", "Tabata", "Allenamenti veloci", col(R.color.danger)) { openTabata() },
-                HomeAction("👟", "Passi", "Monitora i tuoi passi", col(R.color.info)) { openSteps() },
-                HomeAction("🛏", "Sonno", "Migliora il tuo riposo", col(R.color.ai)) { openSleep() },
-                HomeAction("🏅", "Tutto l'allenamento", "Contro il tempo, generatore, storico e obiettivo", col(R.color.primary)) { openTrain() },
-                HomeAction("📈", "Progressi", "Peso, passi, sonno e allenamenti insieme", col(R.color.success)) { openProgress() }
+                HomeAction("📈", "Progressi", "Peso, passi, sonno e allenamenti", col(R.color.success)) { openProgress() }
             ))
-
-            sectionLabel(body, "STRUMENTI FACOLTATIVI")
-            aiCard("Coach AI", "Tocca per scrivere al coach e chiedere consigli", "consigli e suggerimenti personalizzati: tocca per attivarla", openChat = true)
         }
 
         fun renderHealth() {
@@ -685,8 +683,13 @@ class MainActivity : AppCompatActivity() {
     fun importData() {
         pickFile { uri ->
             io.execute {
-                val text = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-                val r = text?.let { Backup.import(this, it) }
+                val text = runCatching {
+                    contentResolver.openInputStream(uri)!!.use { input ->
+                        val bytes = input.readBytes()
+                        if (bytes.size > 20_000_000) null else bytes.toString(Charsets.UTF_8)
+                    }
+                }.getOrNull()
+                val r = text?.let { runCatching { Backup.import(this, it) }.getOrNull() }
                 runOnUiThread {
                     if (r == null) toast("Questo file non contiene dati di Cibo e ricette")
                     else { MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✅")).setTitle("Dati importati").setMessage("${r.entries} cibi nel diario, ${r.recipes} ricette, ${r.days} giorni di acqua, ${r.measures} misure, ${r.meds} farmaci, ${r.visits} visite, ${r.acts} allenamenti.").setPositiveButton("Ok", null).show(); refreshTop() }
@@ -733,15 +736,10 @@ class MainActivity : AppCompatActivity() {
         Selftest.run(this, action)
     }
 
-    companion object {
-        const val GREEN = 0xFF16A34A.toInt()
-        const val AMBER = 0xFFF59E0B.toInt()
-        const val RED = 0xFFDC2626.toInt()
-        const val BLUE = 0xFF0EA5E9.toInt()   // info/acqua (token)
-    }
 }
 
-val GREEN get() = MainActivity.GREEN
-val AMBER get() = MainActivity.AMBER
-val RED get() = MainActivity.RED
-val BLUE get() = MainActivity.BLUE
+/** Colori semantici dai token chiaro/scuro (mai costanti del tema chiaro su fondo scuro). */
+val MainActivity.GREEN get() = col(R.color.success)
+val MainActivity.AMBER get() = col(R.color.warning)
+val MainActivity.RED get() = col(R.color.danger)
+val MainActivity.BLUE get() = col(R.color.info)

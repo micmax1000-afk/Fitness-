@@ -50,12 +50,19 @@ object Fitness {
 
     fun acts(c: Context): List<Act> = runCatching {
         Gson().fromJson<List<Act>>(prefs(c).getString("acts", null), object : TypeToken<List<Act>>() {}.type)
-    }.getOrNull().orEmpty().filterNotNull().sortedByDescending { it.start }
+    }.getOrNull().orEmpty().filterNotNull().mapNotNull { a ->
+        val id = (a.id as String?)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        if (a.start !in 946_684_800_000L..4_102_444_800_000L) return@mapNotNull null   // 2000..2100
+        a.copy(id = id, kind = (a.kind as String?) ?: "manual", title = (a.title as String?) ?: "Allenamento",
+            durationMin = a.durationMin.coerceIn(0, 1440),
+            distanceM = if (a.distanceM.isFinite()) a.distanceM.coerceAtLeast(0.0) else 0.0,
+            kcal = if (a.kcal.isFinite()) a.kcal.coerceAtLeast(0.0) else 0.0)
+    }.distinctBy { it.id }.sortedByDescending { it.start }
     private fun saveActs(c: Context, l: List<Act>) = prefs(c).edit().putString("acts", Gson().toJson(l.sortedByDescending { it.start }.take(800))).apply()
     fun addAct(c: Context, a: Act) = saveActs(c, acts(c).filter { it.id != a.id } + a)
     fun removeAct(c: Context, id: String) = saveActs(c, acts(c).filter { it.id != id })
 
-    fun weeklyGoal(c: Context) = prefs(c).getInt("weekly_goal", 3)
+    fun weeklyGoal(c: Context) = prefs(c).getInt("weekly_goal", 3).coerceIn(1, 14)
     fun setWeeklyGoal(c: Context, n: Int) = prefs(c).edit().putInt("weekly_goal", n.coerceIn(1, 14)).apply()
 
     /** Quando ti sei allenato: le attività dell'app più quelle dell'orologio (Health Connect), contate una volta. */
@@ -77,9 +84,31 @@ object Fitness {
             Ex("Rotazioni delle spalle", 1, 15, 10), Ex("Gatto-cammello", 1, 12, 10), Ex("Affondo con rotazione", 2, 6, 10),
             Ex("Squat profondo tenuto", 1, 0, 10, seconds = 30), Ex("Allungamento dei fianchi", 1, 0, 10, seconds = 30)))
     )
-    fun plans(c: Context): List<WorkoutPlan> = runCatching {
-        Gson().fromJson<List<WorkoutPlan>>(prefs(c).getString("plans", null), object : TypeToken<List<WorkoutPlan>>() {}.type)
-    }.getOrNull().orEmpty().filterNotNull().ifEmpty { PRESETS }
+    /** Scheda ripulita: niente null da Gson/import, valori in range, almeno un esercizio valido. */
+    fun sanitizePlan(p: WorkoutPlan?): WorkoutPlan? {
+        if (p == null) return null
+        val name = (p.name as String?)?.trim().orEmpty(); if (name.isEmpty()) return null
+        val exs = (p.exercises as List<Ex?>?).orEmpty().filterNotNull().mapNotNull { e ->
+            val n = (e.name as String?)?.trim().orEmpty(); if (n.isEmpty()) return@mapNotNull null
+            val reps = e.reps.coerceIn(0, 999); val secs = e.seconds.coerceIn(0, 3600)
+            if (reps == 0 && secs == 0) return@mapNotNull null
+            Ex(n, e.sets.coerceIn(1, 20), reps, e.restSec.coerceIn(0, 600),
+                if (e.kg.isFinite()) e.kg.coerceIn(0.0, 1000.0) else 0.0, secs)
+        }
+        if (exs.isEmpty()) return null
+        val id = (p.id as String?)?.takeIf { it.isNotBlank() } ?: newPlanId()
+        return WorkoutPlan(id, name.take(80), exs)
+    }
+    fun sanitizePlans(l: List<WorkoutPlan?>?): List<WorkoutPlan> =
+        l.orEmpty().mapNotNull { sanitizePlan(it) }.distinctBy { it.id }
+
+    fun plans(c: Context): List<WorkoutPlan> {
+        val raw = prefs(c).getString("plans", null) ?: return PRESETS   // mai salvato: preset
+        val parsed = runCatching {
+            Gson().fromJson<List<WorkoutPlan>>(raw, object : TypeToken<List<WorkoutPlan>>() {}.type)
+        }.getOrNull() ?: return PRESETS                                  // corrotto: preset, senza sovrascrivere
+        return sanitizePlans(parsed)                                     // salvato vuoto: zero schede, i preset non risorgono
+    }
     fun savePlans(c: Context, l: List<WorkoutPlan>) = prefs(c).edit().putString("plans", Gson().toJson(l)).apply()
     fun hasCustomPlans(c: Context) = prefs(c).getString("plans", null) != null
     fun newPlanId() = UUID.randomUUID().toString()
@@ -90,7 +119,9 @@ object Fitness {
     fun parseExercises(text: String): List<Ex> = text.lines().mapNotNull { l ->
         val m = EX_LINE.find(l.trim()) ?: return@mapNotNull null
         val timed = m.groupValues[4].isNotEmpty(); val n = m.groupValues[3].toInt()
-        Ex(m.groupValues[1].trim(), m.groupValues[2].toInt(), if (timed) 0 else n, m.groupValues[5].ifEmpty { "45" }.toInt(), m.groupValues[6].replace(',', '.').toDoubleOrNull() ?: 0.0, if (timed) n else 0)
+        val sets = m.groupValues[2].toInt()
+        if (sets < 1 || n < 1) return@mapNotNull null   // "Squat 0x12" / "3x0" non sono esercizi
+        Ex(m.groupValues[1].trim(), sets, if (timed) 0 else n, m.groupValues[5].ifEmpty { "45" }.toInt().coerceIn(0, 600), m.groupValues[6].replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0, if (timed) n else 0)
     }
     fun exerciseText(e: Ex) = "${e.name} ${e.sets}x" + (if (e.seconds > 0) "${e.seconds}s" else "${e.reps}") + " riposo ${e.restSec}" + (if (e.kg > 0) " ${if (e.kg % 1.0 == 0.0) e.kg.toInt() else e.kg}kg" else "")
 
@@ -103,6 +134,8 @@ object Fitness {
 
     /** kind: "prepara" | "lavoro" | "riposo". Dopo l'ultimo round non c'è riposo. */
     fun tabata(prepare: Int, work: Int, rest: Int, rounds: Int): List<Phase> {
+        val prepare = prepare.coerceIn(0, 600); val work = work.coerceIn(1, 3600)
+        val rest = rest.coerceIn(0, 600); val rounds = rounds.coerceIn(1, 50)
         val out = mutableListOf<Phase>()
         if (prepare > 0) out += Phase("prepara", prepare, 0)
         for (r in 1..rounds) {
@@ -117,12 +150,28 @@ object Fitness {
     /** Conteggio automatico delle ripetizioni (senza toccare) e il suo ritmo (0 lento, 1 normale, 2 veloce). */
     fun auto(c: Context) = prefs(c).getBoolean("auto", true)
     fun setAuto(c: Context, on: Boolean) = prefs(c).edit().putBoolean("auto", on).apply()
-    fun tempo(c: Context) = prefs(c).getFloat("tempo", 1f).toDouble()
+    fun tempo(c: Context) = prefs(c).getFloat("tempo", 1f).toDouble().let { if (it.isFinite()) it.coerceIn(Moves.TEMPO_MIN, Moves.TEMPO_MAX) else 1.0 }
     fun setTempo(c: Context, v: Double) = prefs(c).edit().putFloat("tempo", v.coerceIn(Moves.TEMPO_MIN, Moves.TEMPO_MAX).toFloat()).apply()
     fun voice(c: Context) = prefs(c).getBoolean("voice", true)
     fun setVoice(c: Context, on: Boolean) = prefs(c).edit().putBoolean("voice", on).apply()
-    fun tabataSetting(c: Context, key: String, def: Int) = prefs(c).getInt("tb_$key", def)
+    fun tabataSetting(c: Context, key: String, def: Int) = prefs(c).getInt("tb_$key", def).coerceIn(0, 600)
     fun setTabataSetting(c: Context, key: String, v: Int) = prefs(c).edit().putInt("tb_$key", v).apply()
 
     fun dayName(minutes: Int) = "%d min".format(Locale.ITALIAN, minutes)
+
+    // ---------- navigazione nella scheda (1.12.0: AVANTI / INDIETRO) ----------
+    /** Posizione successiva (esercizio, serie) o null se la scheda è finita. */
+    fun nextPos(sets: List<Int>, exI: Int, setI: Int): Pair<Int, Int>? = when {
+        exI !in sets.indices -> null
+        setI + 1 < sets[exI] -> exI to setI + 1
+        exI + 1 < sets.size -> (exI + 1) to 0
+        else -> null
+    }
+    /** Posizione precedente (esercizio, serie) o null se sei alla prima serie. */
+    fun prevPos(sets: List<Int>, exI: Int, setI: Int): Pair<Int, Int>? = when {
+        exI !in sets.indices -> null
+        setI > 0 -> exI to setI - 1
+        exI > 0 -> (exI - 1) to (sets[exI - 1] - 1).coerceAtLeast(0)
+        else -> null
+    }
 }

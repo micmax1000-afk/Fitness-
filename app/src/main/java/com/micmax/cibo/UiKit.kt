@@ -28,6 +28,16 @@ object Design {
     const val PAD_SCREEN = 12
     const val PAD_CARD = 16
     const val TOUCH_MIN = 48   // dp: target tattile minimo
+    // 1.12.0: misure uniche per pulsanti e spaziature in tutta l'app
+    const val BUTTON_H = 56        // pulsante principale
+    const val BUTTON_H_BIG = 64    // azione più importante della schermata (INIZIA ALLENAMENTO)
+    const val BUTTON_H_SECONDARY = 50
+    const val SPACE_S = 8
+    const val SPACE_M = 12
+    const val SPACE_L = 16
+    const val SPACE_XL = 24
+    const val TEXT_COUNTER = 72f   // contatori allenamento/Tabata
+    const val RADIUS_DIALOG = 20
 }
 
 /** Small helpers: the whole screen is built in code, with the colours of the theme. */
@@ -89,11 +99,11 @@ fun Context.listRow(parent: LinearLayout, icon: String, title: String, sub: Stri
     if (!sub.isNullOrBlank()) col.addView(TextView(this).apply { text = sub; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)) })
     r.addView(col)
     if (onMenu != null) r.addView(TextView(this).apply {
-        text = "⋯"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); contentDescription = "Altre azioni: $title"
+        text = "⋯"; textSize = Design.TEXT_HEADING; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); contentDescription = "Altre azioni: $title"
         pressable(Design.RADIUS_PILL); setOnClickListener { onMenu() }
     }, LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN)))
     if (onRemove != null) r.addView(TextView(this).apply {
-        text = "✕"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); contentDescription = "Togli: $title"
+        text = "✕"; textSize = Design.TEXT_TITLE; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); contentDescription = "Togli: $title"
         pressable(Design.RADIUS_PILL); setOnClickListener { onRemove() }
     }, LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN)))
     parent.addView(r)
@@ -133,7 +143,7 @@ fun Context.primaryButton(text: String, onClick: () -> Unit) = TextView(this).ap
     this.text = text; textSize = Design.TEXT_TITLE; gravity = Gravity.CENTER; setTextColor(col(R.color.onprimary)); setTypeface(typeface, android.graphics.Typeface.BOLD)
     background = primaryBg(); setPadding(dp(12), dp(14), dp(12), dp(14))
     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
-    minimumHeight = dp(Design.TOUCH_MIN); contentDescription = text
+    minimumHeight = dp(Design.BUTTON_H); contentDescription = text
     pressable(); setOnClickListener { onClick() }
 }
 
@@ -204,4 +214,28 @@ object Img {
             into.post { if (into.tag == url) into.setImageBitmap(b) }
         }
     }
+}
+
+/** Indicatore di caricamento unico (1.12.0): rotella blu del primario con testo sotto, uguale ovunque. */
+fun Context.loadingView(message: String): View = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+    setPadding(dp(Design.SPACE_L), dp(Design.SPACE_XL), dp(Design.SPACE_L), dp(Design.SPACE_XL))
+    contentDescription = message
+    addView(android.widget.ProgressBar(this@loadingView).apply {
+        indeterminateTintList = ColorStateList.valueOf(col(R.color.primary))
+    }, LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN)))
+    addView(TextView(this@loadingView).apply {
+        text = message; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER
+        setTextColor(col(R.color.muted)); setPadding(0, dp(Design.SPACE_M), 0, 0)
+    })
+}
+
+/** Pulsante secondario unico (1.12.0): chiaro, bordato, stessa altezza ovunque. */
+fun Context.secondaryButton(text: String, onClick: () -> Unit) = TextView(this).apply {
+    this.text = text; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER
+    setTextColor(col(R.color.primary_text)); setTypeface(typeface, android.graphics.Typeface.BOLD)
+    background = roundBg(col(R.color.card), Design.RADIUS_CARD, col(R.color.stroke))
+    setPadding(dp(12), dp(12), dp(12), dp(12)); minimumHeight = dp(Design.BUTTON_H_SECONDARY)
+    contentDescription = text
+    pressable(); setOnClickListener { onClick() }
 }

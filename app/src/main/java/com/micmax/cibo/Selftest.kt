@@ -31,7 +31,20 @@ object Selftest {
         Health.save(a, Health.load(a) + Measure("s1", "sonno", 7.0, null, now - day) + Measure("s2", "sonno", 6.5, null, now - 2 * day))
     }
 
+    /** Le prove automatiche seminano dati finti: mai sopra dati veri.
+     *  Si seminano solo su app vuota o già seminata dalle prove (marcatore interno);
+     *  un'altra app che invia l'intent su un telefono con dati veri non tocca nulla. */
+    private fun canSeed(a: MainActivity): Boolean {
+        val p = a.getSharedPreferences("cibo", android.content.Context.MODE_PRIVATE)
+        if (p.getBoolean("selftest_seeded", false)) return true
+        val empty = Food.load(a).isEmpty() && Recipes.load(a).isEmpty() && Health.load(a).isEmpty() &&
+            !Food.profileComplete(Food.profile(a)) && Emergency.isEmpty(Emergency.load(a))
+        if (empty) p.edit().putBoolean("selftest_seeded", true).apply()
+        return empty
+    }
+
     fun run(a: MainActivity, action: String) {
+        if (!canSeed(a)) { Log.w(TAG, "prove automatiche ignorate: ci sono dati veri"); return }
         if (action == "reminders") {
             seed(a)
             val l = Reminders.load(a)

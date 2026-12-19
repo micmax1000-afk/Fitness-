@@ -56,13 +56,14 @@ object ProgressCalc {
         if (w.isEmpty()) return null
         val last = w.last()
         val from = last.time - windowDays * 86_400_000L
-        val ref = w.firstOrNull { it.time >= from && it !== last } ?: w.first()
+        val ref = w.firstOrNull { it.time >= from && it !== last } ?: last
         return Triple(last.v1, last.v1 - ref.v1, w.size)
     }
 
-    /** Media passi degli ultimi [n] giorni con dati dell'orologio; null se non ce ne sono. */
-    fun stepsAverage(days: List<Hc.Day>, n: Int = 7): Double? {
-        val v = Hc.last(days, n).map { it.steps }.filter { it > 0 }
+    /** Media passi degli ultimi [n] giorni di calendario con dati; null se non ce ne sono (niente settimane vecchie spacciate per recenti). */
+    fun stepsAverage(days: List<Hc.Day>, n: Int = 7, now: Long = System.currentTimeMillis()): Double? {
+        val keys = lastDayKeys(now, n).toSet()
+        val v = days.filter { it.date in keys }.map { it.steps }.filter { it > 0 }
         return if (v.isEmpty()) null else v.average()
     }
 
@@ -70,10 +71,12 @@ object ProgressCalc {
      * Ore di sonno per notte, dal più vecchio: prima l'orologio (ultime [n] notti con dati),
      * altrimenti le ore inserite a mano. Vuoto se non c'è niente.
      */
-    fun sleepHours(days: List<Hc.Day>, manual: List<Measure>, n: Int = 14): List<Double> {
-        val watch = days.filter { it.sleepMin > 0 }.sortedBy { it.date }.takeLast(n).map { it.sleepMin / 60.0 }
+    fun sleepHours(days: List<Hc.Day>, manual: List<Measure>, n: Int = 14, now: Long = System.currentTimeMillis()): List<Double> {
+        val keys = lastDayKeys(now, n).toSet()
+        val watch = days.filter { it.date in keys && it.sleepMin in 30..960 }.sortedBy { it.date }.map { it.sleepMin / 60.0 }
         if (watch.isNotEmpty()) return watch
-        return manual.filter { it.type == "sonno" }.sortedBy { it.time }.takeLast(n).map { it.v1 }
+        val from = now - n * 86_400_000L
+        return manual.filter { it.type == "sonno" && it.v1 in 0.5..16.0 && it.time in from..now }.sortedBy { it.time }.map { it.v1 }
     }
 
     /** Allenamenti negli ultimi [days] giorni (app + orologio, già uniti in [times]). */
@@ -83,8 +86,12 @@ object ProgressCalc {
     /** Minuti di allenamento negli ultimi [days] giorni: attività dell'app più sessioni dell'orologio. */
     fun workoutMinutes(acts: List<Act>, exercises: List<Hc.Exercise>, now: Long, days: Int = 30): Int {
         val from = now - days * 86_400_000L
-        val app = acts.filter { it.start in from..now }.sumOf { it.durationMin }
-        val watch = exercises.filter { it.start in from..now }.sumOf { ((it.end - it.start) / 60_000L).toInt().coerceAtLeast(0) }
+        val appActs = acts.filter { it.start in from..now }
+        val app = appActs.sumOf { it.durationMin }
+        // stessa sessione registrata da app e orologio (entro 90 minuti): conta una volta, come nel conteggio
+        val watch = exercises.filter { it.start in from..now }
+            .filter { ex -> appActs.none { kotlin.math.abs(it.start - ex.start) <= 90 * 60_000L } }
+            .sumOf { ((it.end - it.start) / 60_000L).toInt().coerceAtLeast(0).coerceAtMost(1440) }
         return app + watch
     }
 

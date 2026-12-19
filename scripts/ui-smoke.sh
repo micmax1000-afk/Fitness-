@@ -67,6 +67,9 @@ shot 03-home-con-dati 4
 adb shell cmd uimode night yes >/dev/null 2>&1 || true
 start --es action homefood
 shot 04-home-scuro 5
+start --es action homefitness
+shot 04-home-fitness-scuro 5
+alive || { echo "::error::L'app si e' chiusa nella home Fitness in tema scuro"; why; exit 1; }
 alive || { echo "::error::L'app si e' chiusa in tema scuro"; why; exit 1; }
 start --es action progress
 shot 04-progressi-scuro 5
@@ -82,6 +85,9 @@ shot 05-home-chiaro 4
 
 # carattere grande (1.3x): Progressi e Impostazioni non devono tagliarsi ne' chiudersi (1.11.0)
 adb shell settings put system font_scale 1.3 >/dev/null 2>&1 || true
+start --es action homefitness
+shot 06-home-fitness-font-grande 5
+alive || { echo "::error::L'app si e' chiusa nella home Fitness con carattere grande"; why; exit 1; }
 start --es action progress
 shot 06-progressi-font-grande 5
 alive || { echo "::error::L'app si e' chiusa nei Progressi con carattere grande"; why; exit 1; }

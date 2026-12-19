@@ -64,11 +64,11 @@ fun MainActivity.openBody(startType: String = "peso") {
             if (list.isEmpty()) emptyState(body, label.substringBefore(' '), "Nessuna misurazione di ${label.substringAfter(' ').lowercase()}", "Segnala ogni tanto: qui vedi il grafico e l'andamento, e puoi mandarlo al medico.", "Aggiungi la prima") { addMeasureDialog(type) { refreshTop() } }
             else {
                 val last = list.takeLast(30)
-                body.addView(TextView(this).apply { text = Health.fmt(list.last()); textSize = 34f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(0, dp(6), 0, 0) })
+                body.addView(TextView(this).apply { text = Health.fmt(list.last()); textSize = Design.TEXT_HERO; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(0, dp(6), 0, 0) })
                 body.addView(TextView(this).apply {
                     text = "ultima · " + Store.ago(list.last().time) + if (list.size > 1) " · media ${String.format(Locale.ITALIAN, "%.1f", last.map { it.v1 }.average())}" +
                         (if (two) "/" + String.format(Locale.ITALIAN, "%.1f", last.mapNotNull { it.v2 }.average()) else "") else ""
-                    textSize = 13f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
+                    textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
                 })
                 if (type == "peso") {
                     val p = Food.profile(this)
@@ -82,7 +82,7 @@ fun MainActivity.openBody(startType: String = "peso") {
                     series1 = last.map { it.v1 }; series2 = if (two) last.mapNotNull { it.v2 } else null
                     labels = last.map { SimpleDateFormat("d MMM", Locale.ITALIAN).format(Date(it.time)) }; unit = Health.TYPES[type]?.second ?: ""
                     if (type == "peso") Food.profile(this@openBody).heightCm.takeIf { it > 0 }?.let { h -> val (lo, hi) = Nutrition.healthyRange(h); bandLo = lo; bandHi = hi; bandLabel = "peso sano" }
-                    color1 = if (two) 0xFFE53935.toInt() else col(R.color.accent); color2 = col(R.color.accent); textColor = col(R.color.muted); gridColor = col(R.color.stroke)
+                    color1 = if (two) 0xFFDC2626.toInt() else col(R.color.accent); color2 = col(R.color.accent); textColor = col(R.color.muted); gridColor = col(R.color.stroke)
                     layoutParams = LinearLayout.LayoutParams(-1, dp(180)).apply { setMargins(dp(6), dp(12), dp(6), dp(4)) }
                 })
                 sectionLabel(body, "MISURAZIONI")
@@ -305,7 +305,7 @@ fun MainActivity.openReport() {
             }
             Report.sections(data).forEach { (title, lines) ->
                 sectionLabel(body, title.uppercase(Locale.ITALIAN))
-                lines.forEach { body.addView(TextView(this).apply { text = it; textSize = 14f; setTextColor(col(R.color.text)); setPadding(dp(10), dp(4), dp(8), dp(4)) }) }
+                lines.forEach { body.addView(TextView(this).apply { text = it; textSize = Design.TEXT_BODY; setTextColor(col(R.color.text)); setPadding(dp(10), dp(4), dp(8), dp(4)) }) }
             }
             body.addView(primaryButton("📄 Crea il PDF e condividilo") { sharePdfReport(data) })
             hintLabel(body, "Il file contiene dati di salute: condividilo solo con il tuo medico.")
@@ -317,9 +317,9 @@ fun MainActivity.openReport() {
 /** Il PDF del referto, disegnato riga per riga. */
 fun writeReportPdf(data: Report.Data, out: File) {
     val doc = PdfDocument()
-    val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 20f; isFakeBoldText = true }
-    val head = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f; isFakeBoldText = true; color = 0xFF0B84E5.toInt() } // blu primario (token)
-    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f }
+    val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = Design.TEXT_HEADING; isFakeBoldText = true }
+    val head = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = Design.TEXT_BODY; isFakeBoldText = true; color = 0xFF0B84E5.toInt() } // blu primario (token)
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = Design.TEXT_CAPTION }
     var n = 1; var page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, n).create()); var y = 60f
     fun newPage() { doc.finishPage(page); n++; page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, n).create()); y = 50f }
     fun line(s: String, p: Paint, step: Float) { s.chunked(95).ifEmpty { listOf("") }.forEach { part -> if (y > 790f) newPage(); page.canvas.drawText(part, 40f, y, p); y += step } }

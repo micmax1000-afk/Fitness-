@@ -1,6 +1,6 @@
 <resources>
     <style name="Theme.Cibo" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/primary</item>
+        <item name="colorPrimary">@color/primary_dark</item>
         <item name="colorOnPrimary">@color/onprimary</item>
         <item name="colorSecondary">@color/primary</item>
         <item name="android:statusBarColor">@color/bg</item>
@@ -17,5 +17,18 @@
         <item name="colorSurfaceContainerHigh">@color/card</item>
         <item name="colorSurfaceContainerHighest">@color/card</item>
         <item name="colorOnSurfaceVariant">@color/muted</item>
+        <!-- 1.12.0: forma unica per pulsanti Material, schede e dialoghi (raggio schede 16dp) -->
+        <item name="shapeAppearanceSmallComponent">@style/Shape.Cibo.Small</item>
+        <item name="shapeAppearanceMediumComponent">@style/Shape.Cibo.Medium</item>
+        <item name="materialAlertDialogTheme">@style/Theme.Cibo.Dialog</item>
+    </style>
+    <style name="Shape.Cibo.Small" parent="ShapeAppearance.Material3.SmallComponent">
+        <item name="cornerSize">16dp</item>
+    </style>
+    <style name="Shape.Cibo.Medium" parent="ShapeAppearance.Material3.MediumComponent">
+        <item name="cornerSize">16dp</item>
+    </style>
+    <style name="Theme.Cibo.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="shapeAppearanceMediumComponent">@style/Shape.Cibo.Medium</item>
     </style>
 </resources>

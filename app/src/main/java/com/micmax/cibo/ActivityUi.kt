@@ -110,7 +110,7 @@ fun MainActivity.openSteps() {
             }
             val steps = today?.steps ?: 0L
             body.addView(TextView(this).apply { text = String.format(Locale.ITALIAN, "%,d", steps); textSize = 40f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(if (steps >= goal) GREEN else col(R.color.text)); setPadding(0, dp(10), 0, 0) })
-            body.addView(TextView(this).apply { text = "passi oggi · obiettivo ${String.format(Locale.ITALIAN, "%,d", goal)}"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)) })
+            body.addView(TextView(this).apply { text = "passi oggi · obiettivo ${String.format(Locale.ITALIAN, "%,d", goal)}"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)) })
             body.addView(progressBar(steps.toDouble() / goal, if (steps >= goal) GREEN else col(R.color.accent)))
             body.addView(statRow(
                 Triple("Distanza", today?.distanceM?.takeIf { it > 0 }?.let { "%.1f km".format(Locale.ITALIAN, it / 1000) } ?: "—", null),
@@ -168,7 +168,7 @@ fun MainActivity.openSleep() {
                     Triple("Ultima notte", Hc.duration((hours.last() * 60).toLong()), null),
                     Triple("Migliore", Hc.duration((hours.max() * 60).toLong()), null)))
                 if (hours.size >= 2) body.addView(LineChartView(this).apply {
-                    series1 = hours; color1 = 0xFF8B8CF6.toInt(); gridColor = col(R.color.stroke); textColor = col(R.color.muted)
+                    series1 = hours; color1 = col(R.color.ai); gridColor = col(R.color.stroke); textColor = col(R.color.muted)
                     layoutParams = LinearLayout.LayoutParams(-1, dp(160)).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
                 })
                 hintLabel(body, "Per gli adulti si consigliano 7–9 ore a notte.")
@@ -218,16 +218,22 @@ fun MainActivity.openTrain() {
             val times = Fitness.allTimes(this); val goal = Fitness.weeklyGoal(this)
             val n = Fitness.weekCount(times); val streak = Fitness.streakWeeks(times, goal)
             sectionLabel(body, "QUESTA SETTIMANA")
-            body.addView(TextView(this).apply { text = "$n / $goal"; textSize = 36f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(if (n >= goal) GREEN else col(R.color.text)); setPadding(0, dp(4), 0, 0) })
+            body.addView(TextView(this).apply { text = "$n / $goal"; textSize = Design.TEXT_HERO; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(if (n >= goal) GREEN else col(R.color.text)); setPadding(0, dp(4), 0, 0) })
             body.addView(progressBar(n.toDouble() / goal, if (n >= goal) GREEN else col(R.color.accent)))
             body.addView(TextView(this).apply {
                 text = (if (n >= goal) "🎉 Obiettivo raggiunto! " else "Ancora ${goal - n} allenamenti. ") + if (streak > 0) "🔥 $streak ${if (streak == 1) "settimana" else "settimane"} di fila" else ""
-                textSize = 14f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
+                textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
             })
-            // 1.10.0: hub snellito. Coach, schede, esercizi e Tabata stanno già in home Fitness
-            // (e «Scrivi al coach» in home e nel coach): qui restano le voci che in home non ci sono.
+            // 1.12.0: home Fitness essenziale (riepilogo, INIZIA, schede/esercizi/Tabata/Progressi).
+            // Coach e Coach AI vivono qui nell'hub (e in Progressi / scelta di Inizia), Passi e
+            // Sonno si aprono dagli anelli del riepilogo e da Progressi: niente è stato tolto.
             body.addView(primaryButton("▶ Inizia allenamento") { startWorkout() })
             hintLabel(body, coachToday().label)
+            sectionLabel(body, "COACH")
+            listRow(body, "👤", "Coach", "Il tuo personal trainer: programma su misura") { openCoach() }
+            listRow(body, "🤖", "Coach AI", if (AiKeys.ready(this).isEmpty()) "Attivala con la tua chiave gratuita per i consigli" else "Scrivi al coach e chiedi consigli") {
+                if (AiKeys.ready(this).isEmpty()) aiSettings { refreshTop() } else openCoachChat()
+            }
             sectionLabel(body, "ALLENATI")
             listRow(body, "⏱", "Contro il tempo", "Giri da finire il prima possibile, con il tuo record") { openChallenges() }
             listRow(body, "✨", "Crea una scheda", "Stretching, mobilità, gambe, addominali, cardio…: scegli tempo e livello") { openGenerator() }
@@ -324,7 +330,7 @@ private fun MainActivity.editPlan(p: WorkoutPlan?, done: () -> Unit) {
     val ex = field("Un esercizio per riga", p?.exercises?.joinToString("\n") { Fitness.exerciseText(it) } ?: "Squat 3x12 riposo 45\nPlank 3x30s riposo 30", multiline = true).apply { minLines = 6 }
     val draft = DraftForm(this, if (p == null) "scheda_nuova" else "scheda_${p.id}", listOf("nome" to name, "esercizi" to ex))
     val box = form(name, ex); draftHint(box, draft.restored)
-    box.addView(TextView(this).apply { text = "Scrivi: nome, serie x ripetizioni, riposo in secondi.\nEsempi: «Squat 3x12 riposo 45» · «Plank 3x30s riposo 30» (la s indica secondi) · «Panca 4x8 riposo 90 40kg»"; textSize = 12f; setTextColor(col(R.color.muted)); setPadding(0, dp(12), 0, 0) })
+    box.addView(TextView(this).apply { text = "Scrivi: nome, serie x ripetizioni, riposo in secondi.\nEsempi: «Squat 3x12 riposo 45» · «Plank 3x30s riposo 30» (la s indica secondi) · «Panca 4x8 riposo 90 40kg»"; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); setPadding(0, dp(12), 0, 0) })
     val b = MaterialAlertDialogBuilder(this).setTitle(if (p == null) "Nuova scheda" else "Modifica scheda").setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton("Salva") { _, _ ->
             val list = Fitness.parseExercises(ex.text.toString())
@@ -357,6 +363,17 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
     var auto = Fitness.auto(this); var tempo = Fitness.tempo(this)
     val started = System.currentTimeMillis()
     var finished = false
+    // 1.12.0: pausa unica per tutti i timer della scheda (automatico, a tempo, riposo, respiro)
+    var paused = false
+    var tOnTick: ((Long) -> Unit)? = null
+    var tOnFinish: (() -> Unit)? = null
+    var tInterval = 250L
+    var tEndsAt = 0L
+    var tRemaining = 0L
+    var inRest = false; var saved = false; var doneCount = 0
+    var pausedTotal = 0L; var pauseStarted = 0L; var resumeOnReturn = false
+    fun activeMin() = (((System.currentTimeMillis() - started - pausedTotal -
+        if (paused) System.currentTimeMillis() - pauseStarted else 0L) / 60000).toInt()).coerceAtLeast(1)
     fun beep(long: Boolean = false) { runCatching { tone?.startTone(ToneGenerator.TONE_PROP_BEEP, if (long) 500 else 150) } }
     fun say(t: String) { if (voice) speak(t) }
     var scr: Scr? = null
@@ -365,43 +382,119 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
         fun big(text: String, size: Float = 40f, color: Int = col(R.color.text)) = TextView(this).apply {
             this.text = text; textSize = size; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(color); setPadding(dp(8), dp(8), dp(8), dp(4))
         }
-        fun note(t: String) = TextView(this).apply { text = t; textSize = 15f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(8, 8, 8, 16) }
+        fun note(t: String) = TextView(this).apply { text = t; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(8, 8, 8, 16) }
         /** [secondary]: pulsante chiaro e bordato, più basso, per le cose da non toccare per sbaglio. */
         fun btn(label: String, secondary: Boolean = false, onClick: () -> Unit) =
             (if (secondary) MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle) else MaterialButton(this)).apply {
                 text = label; isAllCaps = false; textSize = if (secondary) 15f else 17f
-                layoutParams = LinearLayout.LayoutParams(-1, dp(if (secondary) 50 else 60)).apply { setMargins(dp(12), dp(if (secondary) 10 else 6), dp(12), dp(6)) }
+                layoutParams = LinearLayout.LayoutParams(-1, dp(if (secondary) Design.BUTTON_H_SECONDARY else Design.BUTTON_H_BIG)).apply { setMargins(dp(12), dp(if (secondary) 10 else 6), dp(12), dp(6)) }
                 if (secondary) setTextColor(col(R.color.muted))
                 setOnClickListener { onClick() }
             }
         /** A che punto sei: serie fatte su tutte le serie della scheda. */
         fun progressHeader() {
             val total = exs.sumOf { it.sets }.coerceAtLeast(1)
-            val done = exs.take(exI).sumOf { it.sets } + setI
+            val done = exs.take(exI).sumOf { it.sets } + setI + if (inRest) 1 else 0
             body.addView(progressBar(done.toDouble() / total, col(R.color.accent), 6))
-            body.addView(TextView(this).apply { text = "${(done * 100 / total)}% della scheda"; textSize = 12f; setTextColor(col(R.color.muted)); gravity = Gravity.END; setPadding(0, 0, dp(6), 0) })
+            body.addView(TextView(this).apply { text = "${(done * 100 / total)}% della scheda"; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); gravity = Gravity.END; setPadding(0, 0, dp(6), 0) })
         }
         fun voiceBtn() = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            isAllCaps = false; textSize = 13f
+            isAllCaps = false; textSize = Design.TEXT_BODY
             fun lbl() { text = if (voice) "Voce: sì" else "Voce: no"; contentDescription = if (voice) "Voce attiva, tocca per spegnerla" else "Voce spenta, tocca per accenderla" }; lbl()
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(10) }
             setOnClickListener { voice = !voice; Fitness.setVoice(this@runPlan, voice); if (!voice) stopSpeaking(); lbl() }
         }
-        fun nextSet() {
-            timer?.cancel()
-            val e = exs[exI]
+        fun nextSet(counted: Boolean = false) {
+            timer?.cancel(); inRest = false
+            if (counted) doneCount++
+            val e = exs.getOrNull(exI) ?: run { render(); return }
             if (setI + 1 < e.sets) setI++ else { exI++; setI = 0 }
             reps = 0; render()
         }
         fun needsRest(e: Ex) = e.restSec > 0 && (setI + 1 < e.sets || exI + 1 < exs.size)
+        var pauseBtn: MaterialButton? = null
+        /** Avvia un timer della scheda registrandolo per la pausa unica. */
+        fun startT(ms: Long, interval: Long, onTick: (Long) -> Unit, onFinish: () -> Unit) {
+            timer?.cancel(); tOnTick = onTick; tOnFinish = onFinish; tInterval = interval
+            tEndsAt = System.currentTimeMillis() + ms; paused = false
+            pauseBtn?.text = "⏸ Pausa"
+            timer = object : CountDownTimer(ms, interval) {
+                override fun onTick(left: Long) = onTick(left)
+                override fun onFinish() { tOnTick = null; tOnFinish = null; onFinish() }
+            }.start()
+        }
+        /** Mette in pausa il timer vero in corso; false se non c'è nessun timer (serie a mano). */
+        fun pauseTimer(): Boolean {
+            if (paused || tOnTick == null || tEndsAt <= System.currentTimeMillis()) return false
+            tRemaining = (tEndsAt - System.currentTimeMillis()).coerceAtLeast(0)
+            timer?.cancel(); stopSpeaking(); paused = true; pauseStarted = System.currentTimeMillis()
+            pauseBtn?.text = "▶ Riprendi"; return true
+        }
+        fun resumeTimer() {
+            if (!paused) return
+            pausedTotal += System.currentTimeMillis() - pauseStarted
+            paused = false; pauseBtn?.text = "⏸ Pausa"
+            val tick = tOnTick; val fin = tOnFinish
+            if (tick != null && fin != null) { if (tRemaining > 0) startT(tRemaining, tInterval, tick, fin) else fin() }
+        }
+        fun clearTimer() { timer?.cancel(); stopSpeaking(); paused = false; tOnTick = null; tOnFinish = null; tRemaining = 0; tEndsAt = 0 }
+        fun togglePause() {
+            if (paused) resumeTimer()
+            else if (!pauseTimer()) toast("Nessun timer in corso: la serie è a mano")
+        }
+        fun doneSets() = doneCount
+        /** Interrompi visibile (1.12.0): se hai fatto serie, puoi salvare l'allenamento parziale. */
+        fun interrupt() {
+            val wasRunning = pauseTimer()   // il timer non avanza dietro il dialogo: niente doppio salvataggio
+            val done = doneSets()
+            val b = MaterialAlertDialogBuilder(this).setTitle("Interrompere l'allenamento?")
+            if (done > 0) {
+                b.setMessage("Hai completato $done ${if (done == 1) "serie" else "serie"}. Vuoi registrarle nello storico?")
+                b.setPositiveButton("Salva e chiudi") { _, _ ->
+                    val min = activeMin()
+                    val registrable = exs.any { Moves.find(it.name)?.id != "respiro" }
+                    if (!saved && !finished && registrable) {
+                        saved = true
+                        Fitness.addAct(this, Act(UUID.randomUUID().toString(), "plan", "🏋️ ${plan.name} (parziale)", started, min, 0.0, Fitness.kcalForSession(Food.profile(this).weightKg, min)))
+                    }
+                    toast(if (registrable) "Allenamento parziale registrato: $done serie · $min min" else "Allenamento chiuso: $done serie · $min min"); pop()
+                }
+                b.setNeutralButton("Chiudi senza salvare") { _, _ -> pop() }
+            } else b.setPositiveButton("Interrompi") { _, _ -> pop() }
+            b.setNegativeButton("Continua") { _, _ -> if (wasRunning) resumeTimer() }.show()
+        }
+        /** Controlli uguali in esercizio e riposo (1.12.0): INDIETRO / AVANTI, Pausa, Interrompi. */
+        fun controls(onPrev: (() -> Unit)?, onNext: () -> Unit) {
+            fun ctl(label: String, primary: Boolean = false, enabled: Boolean = true, f: () -> Unit) =
+                (if (primary) MaterialButton(this) else MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)).apply {
+                    text = label; isAllCaps = false; textSize = Design.TEXT_BODY
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    isEnabled = enabled; alpha = if (enabled) 1f else 0.4f
+                    contentDescription = label
+                    layoutParams = LinearLayout.LayoutParams(0, dp(Design.BUTTON_H_SECONDARY), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+                    setOnClickListener { f() }
+                }
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(10), dp(8), 0)
+                addView(ctl("◀ INDIETRO", enabled = onPrev != null) { clearTimer(); onPrev?.invoke() })
+                addView(ctl("AVANTI ▶", primary = true) { clearTimer(); onNext() })
+            })
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), 0, dp(8), 0)
+                pauseBtn = ctl(if (paused) "▶ Riprendi" else "⏸ Pausa") { togglePause() }
+                addView(pauseBtn)
+                addView(ctl("⏹ Interrompi") { interrupt() })
+            })
+        }
         fun rest(sec: Int) {
+            inRest = true; doneCount++   // la serie appena finita conta subito
             body.removeAllViews()
             val e = exs.getOrNull(exI)
             val upNext = if (setI + 1 < (e?.sets ?: 0)) "${e!!.name}, serie ${setI + 2} di ${e.sets}" else exs.getOrNull(exI + 1)?.name?.let { "Prossimo: $it" } ?: "Ultimo esercizio completato"
             progressHeader()
             body.addView(big("Riposo", 22f, col(R.color.muted)))
             // conto alla rovescia dentro un anello che si svuota
-            val ring = RingView(this).apply { progress = 1.0; color = 0xFF38BDF8.toInt(); thicknessDp = 12f }
+            val ring = RingView(this).apply { progress = 1.0; color = col(R.color.info); thicknessDp = 12f }
             val t = big("$sec", 64f, col(R.color.text)).apply { setPadding(0, 0, 0, 0) }
             body.addView(android.widget.FrameLayout(this).apply {
                 addView(ring, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -409,31 +502,35 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
             }, LinearLayout.LayoutParams(dp(190), dp(190)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(6), 0, dp(6)) })
             body.addView(note(upNext))
             val nextEx = if (setI + 1 < (e?.sets ?: 0)) e else exs.getOrNull(exI + 1)
-            Moves.find(nextEx?.name ?: "")?.let { m -> body.addView(moveView(m, 120).apply { setOnClickListener { showMove(m) } }) }
+            Moves.find(nextEx?.name ?: "")?.let { m -> body.addView(moveView(m, 120).apply { contentDescription = "Come si fa: ${m.name}"; setOnClickListener { resumeOnReturn = pauseTimer(); showMove(m) } }) }
             body.addView(btn("Salta il riposo", secondary = true) { nextSet() }); body.addView(voiceBtn())
+            controls(onPrev = when {
+                    setI > 0 -> ({ setI--; doneCount = (doneCount - 1).coerceAtLeast(0); render() })
+                    exI > 0 -> ({ exI--; setI = (exs[exI].sets - 1).coerceAtLeast(0); doneCount = (doneCount - 1).coerceAtLeast(0); render() })
+                    else -> null
+                }, onNext = { nextSet() })
             say("Riposo. $sec secondi. $upNext.")
-            timer = object : CountDownTimer(sec * 1000L, 250) {
-                override fun onTick(ms: Long) {
-                    val left = (ms + 999) / 1000
-                    if (left != t.tag) { t.tag = left; if (left in 1..3) { if (voice) say("$left") else beep() } }
-                    t.text = left.toString(); ring.progress = ms / (sec * 1000.0)
-                }
-                override fun onFinish() { beep(true); say("Via!"); nextSet() }
-            }.start()
+            startT(sec * 1000L, 250, { ms ->
+                val left = (ms + 999) / 1000
+                if (left != t.tag) { t.tag = left; if (left in 1..3) { if (voice) say("$left") else beep() } }
+                t.text = left.toString(); ring.progress = ms / (sec * 1000.0)
+            }, { beep(true); say("Via!"); nextSet() })
         }
         render = {
+            inRest = false
             body.removeAllViews()
             val e = exs.getOrNull(exI)
             if (e == null) {
                 timer?.cancel(); finished = true
-                val min = ((System.currentTimeMillis() - started) / 60000).toInt().coerceAtLeast(1)
+                val min = activeMin()
                 val kcal = Fitness.kcalForSession(Food.profile(this).weightKg, min)
-                // la sola respirazione non conta come allenamento
-                if (exs.any { Moves.find(it.name)?.id != "respiro" }) Fitness.addAct(this, Act(UUID.randomUUID().toString(), "plan", "🏋️ ${plan.name}", started, min, 0.0, kcal))
+                // la sola respirazione e le serie tutte saltate non contano come allenamento; mai due volte
+                val registrable = doneCount > 0 && exs.any { Moves.find(it.name)?.id != "respiro" }
+                if (registrable && !saved) { saved = true; Fitness.addAct(this, Act(UUID.randomUUID().toString(), "plan", "🏋️ ${plan.name}", started, min, 0.0, kcal)) }
                 body.addView(iconBox("🏅", 110).apply { (layoutParams as LinearLayout.LayoutParams).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(28) } })
-                body.addView(big("Scheda completata!", 26f)); body.addView(note("Ottimo lavoro: registrato negli allenamenti della settimana."))
+                body.addView(big(if (doneCount > 0) "Scheda completata!" else "Scheda chiusa", 26f)); body.addView(note(if (registrable) "Ottimo lavoro: registrato negli allenamenti della settimana." else if (doneCount > 0) "Ottimo lavoro." else "Nessuna serie completata: niente da registrare."))
                 confetti()
-                body.addView(statRow(Triple("Durata", "$min min", null), Triple("Calorie", "~${kcal.toInt()}", "stima")))
+                body.addView(statRow(Triple("Durata", "$min min", null), Triple("Esercizi", "${exs.size}", "${exs.sumOf { it.sets }} serie"), Triple("Calorie", "~${kcal.toInt()}", "stima")))
                 if (coach) coachFeedbackRow(body)
                 body.addView(btn("Chiudi") { pop() })
                 beep(true); say("Scheda completata. Bravo! $min minuti.")
@@ -443,21 +540,21 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
                 body.addView(big(e.name, 26f))
                 val move = Moves.find(e.name)
                 val repMs = (Moves.repSeconds(move, tempo) * 1000).toLong()
-                val mv = move?.takeIf { it.id != "respiro" }?.let { m -> moveView(m, 170).apply { setOnClickListener { showMove(m) }; if (auto && e.seconds == 0) frameMs = repMs / 2f } }
+                val mv = move?.takeIf { it.id != "respiro" }?.let { m -> moveView(m, 170).apply { contentDescription = "Come si fa: ${m.name}"; setOnClickListener { resumeOnReturn = pauseTimer(); showMove(m) }; if (auto && e.seconds == 0) frameMs = repMs / 2f } }
                 mv?.let { body.addView(it) }
                 body.addView(big("Serie ${setI + 1} di ${e.sets}", 18f, col(R.color.muted)))
                 if (e.kg > 0) body.addView(big("${if (e.kg % 1.0 == 0.0) e.kg.toInt() else e.kg} kg", 16f, col(R.color.muted)))
                 val cue = move?.let { MoveInfos.of(it.id).cue }.orEmpty()
                 say("${e.name}. Serie ${setI + 1} di ${e.sets}. " + (if (e.seconds > 0) "${e.seconds} secondi." else "${e.reps} ripetizioni.") + if (setI == 0 && cue.isNotBlank()) " $cue." else "")
-                if (cue.isNotBlank()) body.addView(TextView(this).apply { text = "💡 $cue"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(dp(8), 0, dp(8), dp(4)) })
+                if (cue.isNotBlank()) body.addView(TextView(this).apply { text = "💡 $cue"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(dp(8), 0, dp(8), dp(4)) })
                 // il modo (automatico o a mano) e il ritmo si cambiano qui, anche a metà scheda
                 fun modeRow() = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
                     fun chip(t: String, f: () -> Unit) = addView(MaterialButton(this@runPlan, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                        text = t; isAllCaps = false; textSize = 13f; setOnClickListener { f() }
+                        text = t; isAllCaps = false; textSize = Design.TEXT_BODY; setOnClickListener { f() }
                     }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(4), 0, dp(4), 0) })
                     chip(if (auto) "🔁 Conto automatico" else "👆 Conto a mano") {
-                        auto = !auto; Fitness.setAuto(this@runPlan, auto); timer?.cancel(); stopSpeaking(); reps = 0; render()
+                        auto = !auto; Fitness.setAuto(this@runPlan, auto); clearTimer(); reps = 0; render()
                         toast(if (auto) "L'app conta da sola, a ritmo" else "Tocca a ogni ripetizione")
                     }
                 }
@@ -465,14 +562,14 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
                 fun tempoRow() = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0)
                     fun step(t: String, d: Double) = addView(MaterialButton(this@runPlan, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                        text = t; textSize = 18f; contentDescription = if (d < 0) "Più veloce" else "Più lento"
+                        text = t; textSize = Design.TEXT_TITLE; contentDescription = if (d < 0) "Più veloce" else "Più lento"
                         val next = Math.round((tempo + d) * 10) / 10.0
                         isEnabled = next in Moves.TEMPO_MIN..Moves.TEMPO_MAX
-                        setOnClickListener { tempo = next; Fitness.setTempo(this@runPlan, tempo); timer?.cancel(); stopSpeaking(); reps = 0; render() }
+                        setOnClickListener { tempo = next; Fitness.setTempo(this@runPlan, tempo); clearTimer(); reps = 0; render() }
                     }, LinearLayout.LayoutParams(dp(56), dp(48)))
                     step("−", -0.1)
                     addView(TextView(this@runPlan).apply {
-                        text = "Ritmo: ${String.format(Locale.ITALIAN, "%.1f", repMs / 1000.0)} s\na ripetizione"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(col(R.color.text))
+                        text = "Ritmo: ${String.format(Locale.ITALIAN, "%.1f", repMs / 1000.0)} s\na ripetizione"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.text))
                     }, LinearLayout.LayoutParams(dp(130), -2))
                     step("+", 0.1)
                 }
@@ -481,29 +578,22 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
                     val clock = big(Fitness.clock(e.seconds), 18f, col(R.color.muted))
                     body.addView(BreathView(this) { inhale -> if (voice) say(if (inhale) "Inspira" else "Espira") }, LinearLayout.LayoutParams(-1, dp(240)).apply { setMargins(0, dp(6), 0, dp(6)) })
                     body.addView(clock)
-                    timer?.cancel()
-                    timer = object : CountDownTimer(e.seconds * 1000L, 500) {
-                        override fun onTick(ms: Long) { clock.text = Fitness.clock(((ms + 999) / 1000).toInt()) }
-                        override fun onFinish() { beep(true); nextSet() }
-                    }.start()
-                    body.addView(btn("Fatto ✓", secondary = true) { timer?.cancel(); nextSet() })
+                    startT(e.seconds * 1000L, 500, { ms -> clock.text = Fitness.clock(((ms + 999) / 1000).toInt()) }, { beep(true); nextSet(counted = true) })
+                    body.addView(btn("Fatto ✓", secondary = true) { timer?.cancel(); nextSet(counted = true) })
                 } else if (auto) {
                     // conto automatico: «pronti», 3-2-1, poi una ripetizione ogni [repMs] (o il cronometro); alla fine riposo da solo
                     val counter = big(if (e.seconds > 0) "${e.seconds}" else "0 / ${e.reps}", if (e.seconds > 0) 80f else 72f, col(R.color.accent)); body.addView(counter)
                     val status = note("Pronti…"); body.addView(status)
                     var elapsed = 0L
-                    var paused = false
-                    fun finishSet() { timer?.cancel(); beep(true); say(if (e.seconds > 0) "Finito." else "Serie fatta."); if (needsRest(e)) rest(e.restSec) else nextSet() }
+                    fun finishSet() { timer?.cancel(); beep(true); say(if (e.seconds > 0) "Finito." else "Serie fatta."); if (needsRest(e)) rest(e.restSec) else nextSet(counted = true) }
                     fun countAloud(n: Int) {
                         val fast = repMs < 1600
                         if (!voice) beep() else if (!fast || n % 5 == 0 || n >= e.reps - 2) say("$n")
                     }
                     fun runAuto(from: Long) {
-                        timer?.cancel()
                         val total = Moves.GET_READY_MS + if (e.seconds > 0) e.seconds * 1000L else e.reps * repMs
                         var lastRep = -1; var lastWait = -1; var lastLeft = -1L
-                        timer = object : CountDownTimer(total - from, 100) {
-                            override fun onTick(ms: Long) {
+                        startT(total - from, 100, { ms ->
                                 elapsed = total - ms
                                 val (done, wait) = Moves.autoState(elapsed, e.reps, repMs)
                                 if (wait > 0) {
@@ -511,8 +601,7 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
                                         lastWait = wait
                                         if (wait <= 3) { counter.text = "$wait"; status.text = "Si parte tra…"; if (voice) say("$wait") else beep() }
                                     }
-                                    return
-                                }
+                                } else {
                                 if (lastWait != 0) { lastWait = 0; status.text = if (e.seconds > 0) "Tieni la posizione" else "Segui il ritmo dell'omino"; say("Via!"); mv?.restart() }
                                 if (e.seconds > 0) {
                                     val left = (total - elapsed + 999) / 1000
@@ -520,38 +609,31 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
                                 } else if (done != lastRep) {
                                     lastRep = done; reps = done; counter.text = "$done / ${e.reps}"; if (done > 0) countAloud(done)
                                 }
-                            }
-                            override fun onFinish() { reps = e.reps; finishSet() }
-                        }.start()
+                                }
+                        }, { reps = e.reps; finishSet() })
                     }
-                    lateinit var pauseBtn: MaterialButton
-                    pauseBtn = btn("⏸ Pausa") {
-                        paused = !paused
-                        if (paused) { timer?.cancel(); stopSpeaking(); pauseBtn.text = "▶ Riprendi"; status.text = "In pausa" }
-                        else { pauseBtn.text = "⏸ Pausa"; runAuto(elapsed) }
-                    }
-                    body.addView(pauseBtn)
                     body.addView(btn("Serie fatta ✓", secondary = true) { finishSet() })
                     runAuto(0)
                 } else if (e.seconds > 0) {
                     val t = big("${e.seconds}", 80f, col(R.color.accent)); body.addView(t)
-                    body.addView(btn("▶ Avvia il cronometro") {
-                        timer?.cancel(); say("Via!")
-                        timer = object : CountDownTimer(e.seconds * 1000L, 250) {
-                            override fun onTick(ms: Long) { val left = (ms + 999) / 1000; if (left != t.tag) { t.tag = left; if (left in 1..3) { if (voice) say("$left") else beep() } }; t.text = left.toString() }
-                            override fun onFinish() { beep(true); say("Finito."); if (needsRest(e)) rest(e.restSec) else nextSet() }
-                        }.start()
-                    })
+                    lateinit var startBtn: MaterialButton
+                    startBtn = btn("▶ Avvia il cronometro") {
+                        startBtn.isEnabled = false; startBtn.text = "⏱ Cronometro in corso"
+                        say("Via!")
+                        startT(e.seconds * 1000L, 250, { ms -> val left = (ms + 999) / 1000; if (left != t.tag) { t.tag = left; if (left in 1..3) { if (voice) say("$left") else beep() } }; t.text = left.toString() },
+                            { beep(true); say("Finito."); if (needsRest(e)) rest(e.restSec) else nextSet(counted = true) })
+                    }
+                    body.addView(startBtn)
                 } else {
                     val counter = big("$reps / ${e.reps}", 72f, col(R.color.accent)); body.addView(counter)
                     body.addView(btn("＋1 ripetizione (tocca)") {
                         reps++; counter.text = "$reps / ${e.reps}"
                         if (voice) say("$reps") else beep()
-                        if (reps >= e.reps) { beep(true); say("Serie fatta."); if (needsRest(e)) rest(e.restSec) else nextSet() }
+                        if (reps >= e.reps) { beep(true); say("Serie fatta."); if (needsRest(e)) rest(e.restSec) else nextSet(counted = true) }
                     })
-                    body.addView(btn("Serie fatta ✓", secondary = true) { if (needsRest(e)) rest(e.restSec) else nextSet() })
+                    body.addView(btn("Serie fatta ✓", secondary = true) { if (needsRest(e)) rest(e.restSec) else nextSet(counted = true) })
                 }
-                body.addView(btn("Salta esercizio", secondary = true) { timer?.cancel(); stopSpeaking(); exI++; setI = 0; reps = 0; render() })
+                body.addView(btn("Salta esercizio", secondary = true) { clearTimer(); exI++; setI = 0; reps = 0; render() })
                 // cambia esercizio: la variante più facile o più difficile, con le stesse serie
                 val info = move?.let { MoveInfos.of(it.id) }
                 if (info?.easier != null || info?.harder != null) body.addView(LinearLayout(this).apply {
@@ -559,7 +641,7 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
                     fun swap(label: String, id: String?) {
                         val to = id?.let { Moves.byId(it) } ?: return
                         addView(MaterialButton(this@runPlan, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                            text = label; isAllCaps = false; textSize = 13f
+                            text = label; isAllCaps = false; textSize = Design.TEXT_BODY
                             setOnClickListener {
                                 timer?.cancel(); stopSpeaking()
                                 val nm = to.name + if (to.perSide) " (per lato)" else ""
@@ -574,13 +656,21 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
                 body.addView(modeRow())
                 if (auto && e.seconds == 0) body.addView(tempoRow())
                 body.addView(voiceBtn())
+                controls(
+                    onPrev = Fitness.prevPos(exs.map { it.sets }, exI, setI)?.let { (pe, ps) -> { exI = pe; setI = ps; reps = 0; render() } },
+                    onNext = {
+                        val n = Fitness.nextPos(exs.map { it.sets }, exI, setI)
+                        if (n == null) { exI = exs.size; setI = 0 } else { exI = n.first; setI = n.second }
+                        reps = 0; render()
+                    })
             }
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         s.onClose = { timer?.cancel(); tone?.release(); stopSpeaking(); window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        s.refresh = { if (resumeOnReturn) { resumeOnReturn = false; resumeTimer() } }
         s.back = {
             if (finished) false
-            else { MaterialAlertDialogBuilder(this).setTitle("Interrompere l'allenamento?").setPositiveButton("Interrompi") { _, _ -> pop() }.setNegativeButton("Continua", null).show(); true }
+            else { interrupt(); true }
         }
         render()
     }
@@ -592,19 +682,22 @@ fun MainActivity.openTabata() {
     var timer: CountDownTimer? = null
     val tone = beepTone()
     var running = false
+    var paused = false
+    var tEndsAt = 0L; var tRemaining = 0L
+    var curList: List<Fitness.Phase> = emptyList(); var curI = 0
     openScreen("Tabata e intervalli") { body, s ->
         var work = Fitness.tabataSetting(this, "work", 20); var rest = Fitness.tabataSetting(this, "rest", 10)
         var rounds = Fitness.tabataSetting(this, "rounds", 8); var prep = Fitness.tabataSetting(this, "prep", 10)
         var voice = Fitness.voice(this)
         fun big(size: Float) = TextView(this).apply { textSize = size; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(0, dp(6), 0, dp(2)) }
         val phase = big(30f); val clock = big(96f)
-        val round = TextView(this).apply { textSize = 18f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)) }
+        val round = TextView(this).apply { textSize = Design.TEXT_TITLE; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)) }
         body.addView(phase); body.addView(clock); body.addView(round)
         val setup = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(setup)
         var startBtn: MaterialButton? = null
         fun idle() {
-            running = false; timer?.cancel()
+            running = false; paused = false; timer?.cancel()
             phase.text = "Pronto"; phase.setTextColor(col(R.color.text)); clock.setTextColor(col(R.color.text))
             clock.text = Fitness.clock(Fitness.tabata(prep, work, rest, rounds).sumOf { it.seconds }); round.text = "$rounds round · lavoro ${work}s · riposo ${rest}s"
             setup.visibility = View.VISIBLE; startBtn?.text = "▶ Inizia"
@@ -612,10 +705,10 @@ fun MainActivity.openTabata() {
         }
         fun stepper(label: String, get: () -> Int, set: (Int) -> Unit, step: Int, min: Int, max: Int) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(6), dp(8), dp(6)) }
-            val tv = TextView(this).apply { textSize = 17f; setTextColor(col(R.color.text)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+            val tv = TextView(this).apply { textSize = Design.TEXT_TITLE; setTextColor(col(R.color.text)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
             fun upd() { tv.text = "$label: ${get()}"; idle() }
             fun b(t: String, d: Int) = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = t; textSize = 18f; minWidth = 0; minimumWidth = 0; layoutParams = LinearLayout.LayoutParams(dp(56), -2).apply { marginStart = dp(12) }
+                text = t; textSize = Design.TEXT_TITLE; minWidth = 0; minimumWidth = 0; layoutParams = LinearLayout.LayoutParams(dp(56), -2).apply { marginStart = dp(12) }
                 setOnClickListener { set((get() + d).coerceIn(min, max)); upd() }
             }
             row.addView(tv); row.addView(b("−", -step)); row.addView(b("+", step)); setup.addView(row); upd()
@@ -627,7 +720,9 @@ fun MainActivity.openTabata() {
         fun beep(long: Boolean) = runCatching { tone?.startTone(if (long) ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD else ToneGenerator.TONE_PROP_BEEP, if (long) 600 else 150) }
         fun say(t: String) { if (voice) speak(t) }
         var startedAt = 0L
-        fun run(list: List<Fitness.Phase>, i: Int) {
+        var pauseBtn: MaterialButton? = null
+        lateinit var startPhase: (Long) -> Unit
+        fun runPhase(list: List<Fitness.Phase>, i: Int) {
             if (i >= list.size) {
                 beep(true); say("Finito! Bravo, allenamento completato."); idle(); phase.text = "✅ Finito!"
                 val min = ((System.currentTimeMillis() - startedAt) / 60000).toInt().coerceAtLeast(1)
@@ -635,7 +730,7 @@ fun MainActivity.openTabata() {
                 return
             }
             val ph = list[i]
-            val color = when (ph.kind) { "lavoro" -> 0xFFDC2626.toInt(); "riposo" -> 0xFF16A34A.toInt(); else -> 0xFFF59E0B.toInt() }
+            val color = when (ph.kind) { "lavoro" -> col(R.color.danger); "riposo" -> col(R.color.success); else -> col(R.color.warning) }
             phase.text = when (ph.kind) { "lavoro" -> "🔥 LAVORO"; "riposo" -> "😮‍💨 RIPOSO"; else -> "Preparati" }
             phase.setTextColor(color); clock.setTextColor(color)
             round.text = if (ph.round > 0) "Round ${ph.round} di $rounds" else "Si parte tra poco"
@@ -645,32 +740,63 @@ fun MainActivity.openTabata() {
                 "riposo" -> "Riposo. ${ph.seconds} secondi."
                 else -> "Preparati. Si parte tra ${ph.seconds} secondi."
             })
-            timer = object : CountDownTimer(ph.seconds * 1000L, 200) {
-                var lastShown = -1
-                override fun onTick(ms: Long) {
-                    val sec = ((ms + 999) / 1000).toInt()
+            curList = list; curI = i
+            startPhase(ph.seconds * 1000L)
+        }
+        /** Timer di fase registrabile per la pausa (1.12.0): riprende da dove si era fermato. */
+        startPhase = { ms ->
+            timer?.cancel(); paused = false; pauseBtn?.text = "⏸ Pausa"
+            tEndsAt = System.currentTimeMillis() + ms
+            var lastShown = -1
+            timer = object : CountDownTimer(ms, 200) {
+                override fun onTick(left: Long) {
+                    val sec = ((left + 999) / 1000).toInt()
                     if (sec != lastShown) { lastShown = sec; clock.text = Fitness.clock(sec); if (sec in 1..3) { if (voice) say("$sec") else beep(false) } }
                 }
-                override fun onFinish() { run(list, i + 1) }
+                override fun onFinish() { runPhase(curList, curI + 1) }
             }.start()
         }
         startBtn = MaterialButton(this).apply {
-            text = "▶ Inizia"; isAllCaps = false; textSize = 18f; layoutParams = LinearLayout.LayoutParams(-1, dp(64)).apply { setMargins(dp(12), dp(14), dp(12), dp(6)) }
+            text = "▶ Inizia"; isAllCaps = false; textSize = Design.TEXT_TITLE; layoutParams = LinearLayout.LayoutParams(-1, dp(Design.BUTTON_H_BIG)).apply { setMargins(dp(12), dp(14), dp(12), dp(6)) }
             setOnClickListener {
                 if (running) { idle(); return@setOnClickListener }
                 running = true; setup.visibility = View.GONE; text = "⏹ Ferma"; startedAt = System.currentTimeMillis()
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                run(Fitness.tabata(prep, work, rest, rounds), 0)
+                runPhase(Fitness.tabata(prep, work, rest, rounds), 0)
             }
         }
         body.addView(startBtn)
+        pauseBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "⏸ Pausa"; isAllCaps = false; textSize = Design.TEXT_BODY
+            layoutParams = LinearLayout.LayoutParams(-1, dp(Design.BUTTON_H_SECONDARY)).apply { setMargins(dp(12), dp(4), dp(12), dp(6)) }
+            setOnClickListener {
+                if (!running) { toast("Avvia prima il Tabata"); return@setOnClickListener }
+                if (!paused) {
+                    tRemaining = (tEndsAt - System.currentTimeMillis()).coerceAtLeast(0)
+                    timer?.cancel(); stopSpeaking(); paused = true; text = "▶ Riprendi"
+                } else if (tRemaining > 0) startPhase(tRemaining)
+            }
+        }
+        body.addView(pauseBtn)
         body.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             isAllCaps = false; text = if (voice) "Voce: sì" else "Voce: no"
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8) }
             setOnClickListener { voice = !voice; Fitness.setVoice(this@openTabata, voice); if (!voice) stopSpeaking(); text = if (voice) "Voce: sì" else "Voce: no" }
         })
-        body.addView(TextView(this).apply { text = "Lo schermo resta acceso durante l'allenamento. Tre bip brevi prima di ogni cambio, uno lungo al cambio."; textSize = 13f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(dp(8), dp(12), dp(8), 0) })
+        body.addView(TextView(this).apply { text = "Lo schermo resta acceso durante l'allenamento. Tre bip brevi prima di ogni cambio, uno lungo al cambio."; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(dp(8), dp(12), dp(8), 0) })
         s.onClose = { timer?.cancel(); tone?.release(); stopSpeaking(); window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        s.back = {
+            if (!running) false else {
+                val wasPaused = paused
+                if (!paused) { tRemaining = (tEndsAt - System.currentTimeMillis()).coerceAtLeast(0); timer?.cancel(); paused = true; pauseBtn?.text = "▶ Riprendi" }
+                MaterialAlertDialogBuilder(this).setTitle("Interrompere il Tabata?")
+                    .setMessage("Sei al round ${curList.getOrNull(curI)?.round ?: 0} di $rounds.")
+                    .setPositiveButton("Interrompi") { _, _ -> idle(); pop() }
+                    .setNegativeButton("Continua") { _, _ -> if (!wasPaused && tRemaining > 0) startPhase(tRemaining) }
+                    .show()
+                true
+            }
+        }
         idle()
     }
 }

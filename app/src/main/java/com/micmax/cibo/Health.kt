@@ -33,8 +33,12 @@ object Health {
     private fun file(c: Context) = File(c.filesDir, "health.json")
     fun load(c: Context): MutableList<Measure> = runCatching {
         Gson().fromJson<MutableList<Measure>>(file(c).readText(), object : TypeToken<MutableList<Measure>>() {}.type)
-    }.getOrNull()?.filterNotNull()?.toMutableList() ?: mutableListOf()
-    fun save(c: Context, list: List<Measure>) { runCatching { file(c).writeText(Gson().toJson(list)) } }
+    }.getOrNull()?.filterNotNull()?.filter { (it.id as String?) != null && (it.type as String?) != null && it.v1.isFinite() }
+        ?.map { it.copy(note = (it.note as String?) ?: "", v2 = it.v2?.takeIf { v -> v.isFinite() }) }?.toMutableList() ?: mutableListOf()
+    fun save(c: Context, list: List<Measure>) { runCatching {
+        val tmp = File(c.filesDir, "measures.json.tmp"); tmp.writeText(Gson().toJson(list))
+        if (!tmp.renameTo(file(c))) { file(c).writeText(Gson().toJson(list)); tmp.delete() }
+    } }
 
     fun fmt(m: Measure): String {
         val n = { v: Double -> if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.ITALIAN, "%.1f", v) }
@@ -64,7 +68,11 @@ object Meds {
     private fun prefs(c: Context) = c.getSharedPreferences("salute", Context.MODE_PRIVATE)
     fun load(c: Context): List<Med> = runCatching {
         Gson().fromJson<List<Med>>(prefs(c).getString("meds", null), object : TypeToken<List<Med>>() {}.type)
-    }.getOrNull().orEmpty().filterNotNull()
+    }.getOrNull().orEmpty().filterNotNull().filter { (it.id as String?) != null && (it.name as String?) != null }
+        .map { it.copy(dose = (it.dose as String?) ?: "",
+            times = (it.times as List<String?>?).orEmpty().filterNotNull().flatMap { t -> parseTimes(t) }.distinct().sorted(),
+            stock = it.stock.coerceIn(0, 100000), perDose = it.perDose.coerceIn(1, 100),
+            reminderIds = (it.reminderIds as List<Int?>?).orEmpty().filterNotNull()) }
     private fun save(c: Context, l: List<Med>) = prefs(c).edit().putString("meds", Gson().toJson(l)).apply()
 
     /** "8, 20:30 , 13.00" -> ["08:00","13:00","20:30"]; gli orari non validi si scartano. */
@@ -123,7 +131,12 @@ data class EmergencyCard(
 /** Scheda d'emergenza, a scelta visibile anche a schermo bloccato (la può leggere chiunque: è lo scopo, e lo decidi tu). */
 object Emergency {
     private fun prefs(c: Context) = c.getSharedPreferences("salute", Context.MODE_PRIVATE)
-    fun load(c: Context): EmergencyCard = runCatching { Gson().fromJson(prefs(c).getString("emergency", null), EmergencyCard::class.java) }.getOrNull() ?: EmergencyCard()
+    fun load(c: Context): EmergencyCard {
+        val e = runCatching { Gson().fromJson(prefs(c).getString("emergency", null), EmergencyCard::class.java) }.getOrNull() ?: return EmergencyCard()
+        fun s(v: String?) = v.orEmpty()
+        return EmergencyCard(s(e.name), s(e.birth), s(e.blood), s(e.allergies), s(e.conditions), s(e.medicines),
+            s(e.contact1), s(e.phone1), s(e.contact2), s(e.phone2), s(e.notes))
+    }
     fun save(c: Context, e: EmergencyCard) { prefs(c).edit().putString("emergency", Gson().toJson(e)).apply(); sync(c) }
     fun onLockScreen(c: Context) = prefs(c).getBoolean("emergency_lock", false)
     fun setOnLockScreen(c: Context, on: Boolean) { prefs(c).edit().putBoolean("emergency_lock", on).apply(); sync(c) }
@@ -164,7 +177,9 @@ object Visits {
     private fun prefs(c: Context) = c.getSharedPreferences("salute", Context.MODE_PRIVATE)
     fun load(c: Context): List<Visit> = runCatching {
         Gson().fromJson<List<Visit>>(prefs(c).getString("visits", null), object : TypeToken<List<Visit>>() {}.type)
-    }.getOrNull().orEmpty().filterNotNull().sortedBy { it.time }
+    }.getOrNull().orEmpty().filterNotNull().filter { (it.id as String?) != null && (it.title as String?) != null }
+        .map { it.copy(place = (it.place as String?) ?: "", note = (it.note as String?) ?: "",
+            reminderIds = (it.reminderIds as List<Int?>?).orEmpty().filterNotNull()) }.sortedBy { it.time }
     private fun save(c: Context, l: List<Visit>) = prefs(c).edit().putString("visits", Gson().toJson(l)).apply()
 
     /** Quando avvisare: le 18 del giorno prima e 2 ore prima; solo momenti ancora futuri. */
@@ -234,10 +249,10 @@ class LineChartView(context: Context) : android.view.View(context) {
     var bandHi: Double? = null
     var bandLabel = "fascia sana"
     var unit = ""
-    var color1 = 0xFF2EA66A.toInt()
-    var color2 = 0xFF3B6CF5.toInt()
+    var color1 = 0xFF0B84E5.toInt()
+    var color2 = 0xFF0369A1.toInt()
     var gridColor = 0x33888888
-    var textColor = 0xFF888888.toInt()
+    var textColor = 0xFF54637E.toInt()
     private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private var sel = -1
 
