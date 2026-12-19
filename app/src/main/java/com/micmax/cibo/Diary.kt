@@ -281,8 +281,8 @@ fun MainActivity.openCalculator() {
 // ======================= Scansione pasto con AI =======================
 
 fun MainActivity.scanMealWithAI() {
-    if (AiKeys.ready(this).none { it.id == "gemini" }) {
-        toast("Per la foto del pasto serve la chiave di Google Gemini")
+    if (AiKeys.ready(this).isEmpty()) {
+        toast("Per la foto del pasto serve una chiave (Gemini, Groq, NVIDIA o OpenRouter)")
         aiSettings { refreshTop() }
         return
     }
@@ -295,61 +295,107 @@ fun MainActivity.scanMealWithAI() {
                 val est = result.getOrNull()
                 if (est == null) {
                     toast("Non riesco a stimare: ${result.exceptionOrNull()?.message?.take(80) ?: "errore"}")
-                } else {
-                    MaterialAlertDialogBuilder(this).setTitle("Stima AI")
-                        .setMessage("${est.name}\n\n${est.kcal.toInt()} kcal · P ${est.protein.toInt()} g · C ${est.carbs.toInt()} g · G ${est.fat.toInt()} g\n\nVuoi aggiungere al diario?")
-                        .setPositiveButton("Aggiungi") { _, _ ->
-                            Food.add(this, FoodEntry(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), Food.mealNow(), est.name, est.kcal, est.protein, est.carbs, est.fat))
-                            toast("🍽 Aggiunto"); refreshTop()
-                        }
-                        .setNegativeButton("Modifica") { _, _ ->
-                            addFoodDialog(FoodEntry("", 0, "", est.name, est.kcal, est.protein, est.carbs, est.fat))
-                        }
-                        .setNeutralButton("Annulla", null).show()
-                }
+                } else showMealEstimate(est)
             }
         }
     }
 }
 
+/** Come MyFitnessPal: la stima della foto si corregge con la porzione prima di salvarla. */
+private fun MainActivity.showMealEstimate(est: MealEstimate) {
+    val factors = listOf(0.5 to "½", 1.0 to "1×", 1.5 to "1½", 2.0 to "2×")
+    var mult = 1.0
+    val summary = TextView(this).apply { textSize = 16f; setTextColor(col(R.color.text)); setPadding(0, dp(4), 0, dp(8)) }
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    val buttons = ArrayList<TextView>()
+    fun paint() {
+        val k = est.kcal * mult; val p = est.protein * mult; val c = est.carbs * mult; val g = est.fat * mult
+        summary.text = "${est.name}\n\n${k.toInt()} kcal · P ${p.toInt()} g · C ${c.toInt()} g · G ${g.toInt()} g"
+        buttons.forEachIndexed { i, b ->
+            val on = factors[i].first == mult
+            b.setTextColor(if (on) col(R.color.onaccent) else col(R.color.text))
+            b.background = roundBg(if (on) col(R.color.accent) else col(R.color.card), 16, if (on) null else col(R.color.stroke))
+        }
+    }
+    factors.forEach { (f, label) ->
+        val b = TextView(this).apply {
+            text = label; textSize = 15f; gravity = Gravity.CENTER; setPadding(dp(8), dp(10), dp(8), dp(10))
+            setOnClickListener { mult = f; paint() }
+        }
+        buttons += b
+        row.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+    }
+    paint()
+    val note = TextView(this).apply {
+        text = "Stima dalla foto, non una bilancia. Se la porzione è diversa, scegli ½, 1½ o 2×, oppure Modifica."; textSize = 12.5f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0)
+    }
+    val scaled = {
+        FoodEntry("", 0, "", est.name, est.kcal * mult, est.protein * mult, est.carbs * mult, est.fat * mult)
+    }
+    MaterialAlertDialogBuilder(this).setTitle("Stima del pasto").setView(form(summary, row, note))
+        .setPositiveButton("Aggiungi") { _, _ ->
+            val e = scaled()
+            Food.add(this, FoodEntry(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), Food.mealNow(), e.name, e.kcal, e.protein, e.carbs, e.fat))
+            toast("Aggiunto"); refreshTop()
+        }
+        .setNegativeButton("Modifica") { _, _ -> addFoodDialog(scaled()) }
+        .setNeutralButton("Annulla", null).show()
+}
+
 private data class MealEstimate(val name: String, val kcal: Double, val protein: Double, val carbs: Double, val fat: Double)
 
 private fun MainActivity.analyzeMealPhoto(file: java.io.File): MealEstimate {
-    val bytes = file.readBytes()
-    val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-    val gemini = Coach.PROVIDERS.first { it.id == "gemini" }
-    val key = AiKeys.key(this, "gemini")
-    val model = AiKeys.model(this, gemini)
+    val b64 = mealPhotoBase64(file)
     val prompt = """Stima le calorie e i macronutrienti di questo pasto dalla foto. Rispondi SOLO con un oggetto JSON valido, senza altro testo:
 {"nome": "breve descrizione del piatto", "kcal": 450, "protein": 25, "carbs": 40, "fat": 15}
-Usa numeri realistici. Se non riconosci cibo, metti kcal 0 e nome "Non riconosciuto"."""
-    val body = org.json.JSONObject().apply {
-        put("model", model)
-        put("temperature", 0.3)
-        put("max_tokens", 300)
-        put("messages", org.json.JSONArray().apply {
-            put(org.json.JSONObject().put("role", "user").put("content", org.json.JSONArray().apply {
-                put(org.json.JSONObject().put("type", "text").put("text", prompt))
-                put(org.json.JSONObject().put("type", "image_url").put("image_url", org.json.JSONObject().put("url", "data:image/jpeg;base64,$b64")))
-            }))
-        })
-    }.toString()
-    val conn = java.net.URL(gemini.url).openConnection() as java.net.HttpURLConnection
-    conn.requestMethod = "POST"; conn.connectTimeout = 20000; conn.readTimeout = 45000; conn.doOutput = true
-    conn.setRequestProperty("Content-Type", "application/json")
-    conn.setRequestProperty("Authorization", "Bearer $key")
-    conn.outputStream.use { it.write(body.toByteArray()) }
-    val code = conn.responseCode
-    val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }
-    if (code !in 200..299) error(Coach.errorText(code, resp))
-    val text = Coach.replyText(resp.orEmpty()) ?: error("risposta vuota")
-    val json = Regex("""\{[\s\S]*\}""").find(text)?.value ?: error("formato non valido")
-    val o = org.json.JSONObject(json)
-    return MealEstimate(
-        o.optString("nome", "Pasto").trim().ifBlank { "Pasto" },
-        o.optDouble("kcal", 0.0),
-        o.optDouble("protein", 0.0),
-        o.optDouble("carbs", 0.0),
-        o.optDouble("fat", 0.0)
-    )
+Usa numeri realistici per una porzione normale. Se non riconosci cibo, metti kcal 0 e nome "Non riconosciuto"."""
+    val errors = mutableListOf<String>()
+    for (p in AiKeys.ready(this)) {
+        val key = AiKeys.key(this, p.id)
+        val model = Coach.visionModel(p, AiKeys.model(this, p))
+        val r = runCatching {
+            val body = org.json.JSONObject().apply {
+                put("model", model); put("temperature", 0.3); put("max_tokens", 300)
+                put("messages", org.json.JSONArray().apply {
+                    put(org.json.JSONObject().put("role", "user").put("content", org.json.JSONArray().apply {
+                        put(org.json.JSONObject().put("type", "text").put("text", prompt))
+                        put(org.json.JSONObject().put("type", "image_url").put("image_url", org.json.JSONObject().put("url", "data:image/jpeg;base64,$b64")))
+                    }))
+                })
+            }.toString()
+            val conn = java.net.URL(p.url).openConnection() as java.net.HttpURLConnection
+            conn.requestMethod = "POST"; conn.connectTimeout = 20000; conn.readTimeout = 45000; conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer $key")
+            conn.providerHeaders(p.id)
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val code = conn.responseCode
+            val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            if (code !in 200..299) error(Coach.errorText(code, resp))
+            val text = Coach.replyText(resp.orEmpty()) ?: error("risposta vuota")
+            val json = Regex("""\{[\s\S]*\}""").find(text)?.value ?: error("formato non valido")
+            val o = org.json.JSONObject(json)
+            MealEstimate(
+                o.optString("nome", "Pasto").trim().ifBlank { "Pasto" },
+                o.optDouble("kcal", 0.0), o.optDouble("protein", 0.0), o.optDouble("carbs", 0.0), o.optDouble("fat", 0.0)
+            )
+        }
+        r.onSuccess { return it }
+        errors += "${p.label}: ${r.exceptionOrNull()?.message ?: "non risponde"}"
+    }
+    error(errors.joinToString("\n"))
+}
+
+/** Riduce la foto: i servizi rifiutano i file enormi e la stima non ha bisogno del dettaglio originale. */
+private fun mealPhotoBase64(file: java.io.File): String {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+    var sample = 1
+    while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
+    val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        ?: error("foto non leggibile")
+    val out = java.io.ByteArrayOutputStream()
+    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out)
+    bmp.recycle()
+    return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
 }

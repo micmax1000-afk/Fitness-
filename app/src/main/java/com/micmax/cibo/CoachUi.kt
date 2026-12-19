@@ -117,12 +117,6 @@ object CoachAi {
         Food.avoid(c).takeIf { it.isNotEmpty() }?.let { "Allergeni da evitare: " + it.joinToString(", ") } ?: "Nessun allergene indicato."
 
 
-fun HttpURLConnection.providerHeaders(id: String) {
-    if (id != "openrouter") return
-    setRequestProperty("HTTP-Referer", "https://github.com/micmax1000-afk/Fitness-")
-    setRequestProperty("X-Title", "Benessere e cibo")
-}
-
     /** Prova una chiave con una richiesta minima. Fuori dal thread principale. */
     fun test(p: Coach.Provider, key: String, model: String): Result<Unit> = runCatching {
         val conn = URL(p.url).openConnection() as HttpURLConnection
@@ -172,6 +166,13 @@ fun HttpURLConnection.providerHeaders(id: String) {
         }
         return Result.failure(IllegalStateException(errors.joinToString("\n")))
     }
+}
+
+/** Intestazioni extra per OpenRouter (la usa anche la foto del pasto in Diary.kt). */
+fun HttpURLConnection.providerHeaders(id: String) {
+    if (id != "openrouter") return
+    setRequestProperty("HTTP-Referer", "https://github.com/micmax1000-afk/Fitness-")
+    setRequestProperty("X-Title", "Benessere e cibo")
 }
 
 // ======================= schermata del coach =======================

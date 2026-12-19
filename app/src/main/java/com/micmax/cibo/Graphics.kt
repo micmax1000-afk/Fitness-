@@ -87,6 +87,16 @@ fun Context.iconBox(emoji: String, boxDp: Int, onAccent: Boolean = false): View 
     return box
 }
 
+/** Un'icona colorata senza riquadro (home Fitness e barra in basso). */
+fun Context.plainIcon(emoji: String, sizeDp: Int, color: Int): View =
+    if (Icons.has(emoji)) IconView(this, emoji, color).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    } else TextView(this).apply {
+        text = emoji; textSize = sizeDp * 0.7f; gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+    }
+
 // ======================= anelli =======================
 
 /** Un anello che si riempie (come negli orologi fitness); oltre il 100% fa un secondo giro più scuro. */
