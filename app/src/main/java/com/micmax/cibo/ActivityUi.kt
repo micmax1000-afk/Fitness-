@@ -702,10 +702,10 @@ fun MainActivity.openTabata() {
                     val sec = ((left + 999) / 1000).toInt()
                     if (sec != lastShown) { lastShown = sec; clock.text = Fitness.clock(sec); if (sec in 1..3) { if (voice) say("$sec") else beep(false) } }
                 }
-                override fun onFinish() { run(curList, curI + 1) }
+                override fun onFinish() { runPhase(curList, curI + 1) }
             }.start()
         }
-        fun run(list: List<Fitness.Phase>, i: Int) {
+        fun runPhase(list: List<Fitness.Phase>, i: Int) {
             if (i >= list.size) {
                 beep(true); say("Finito! Bravo, allenamento completato."); idle(); phase.text = "✅ Finito!"
                 val min = ((System.currentTimeMillis() - startedAt) / 60000).toInt().coerceAtLeast(1)
@@ -732,7 +732,7 @@ fun MainActivity.openTabata() {
                 if (running) { idle(); return@setOnClickListener }
                 running = true; setup.visibility = View.GONE; text = "⏹ Ferma"; startedAt = System.currentTimeMillis()
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                run(Fitness.tabata(prep, work, rest, rounds), 0)
+                runPhase(Fitness.tabata(prep, work, rest, rounds), 0)
             }
         }
         body.addView(startBtn)
