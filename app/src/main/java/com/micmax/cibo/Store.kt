@@ -10,7 +10,7 @@ import java.util.UUID
 
 /** Diario del cibo, acqua e dati personali. I nomi dei campi sono gli stessi di Web Launcher: i dati si passano da un'app all'altra. */
 object Food {
-    val MEALS = listOf("colazione" to "🥐 Colazione", "pranzo" to "🍝 Pranzo", "cena" to "🍽 Cena", "spuntino" to "🍎 Spuntino")
+    val MEALS = listOf("colazione" to "Colazione", "pranzo" to "Pranzo", "cena" to "Cena", "spuntino" to "Spuntino")
     data class Totals(val kcal: Double, val protein: Double, val carbs: Double, val fat: Double)
 
     private fun prefs(c: Context) = c.getSharedPreferences("cibo", Context.MODE_PRIVATE)

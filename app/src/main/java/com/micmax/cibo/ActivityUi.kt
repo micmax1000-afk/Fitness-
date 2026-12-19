@@ -363,7 +363,7 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
         }
         fun voiceBtn() = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             isAllCaps = false; textSize = 13f
-            fun lbl() { text = if (voice) "🔊 Voce: sì" else "🔇 Voce: no" }; lbl()
+            fun lbl() { text = if (voice) "Voce: sì" else "Voce: no"; contentDescription = if (voice) "Voce attiva, tocca per spegnerla" else "Voce spenta, tocca per accenderla" }; lbl()
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(10) }
             setOnClickListener { voice = !voice; Fitness.setVoice(this@runPlan, voice); if (!voice) stopSpeaking(); lbl() }
         }
@@ -549,7 +549,7 @@ fun MainActivity.runPlan(plan: WorkoutPlan, coach: Boolean = false) {
                             }
                         }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
                     }
-                    swap("⬇ Più facile", info!!.easier); swap("⬆ Più difficile", info.harder)
+                    swap("Più facile", info!!.easier); swap("Più difficile", info.harder)
                 })
                 body.addView(modeRow())
                 if (auto && e.seconds == 0) body.addView(tempoRow())
@@ -645,9 +645,9 @@ fun MainActivity.openTabata() {
         }
         body.addView(startBtn)
         body.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            isAllCaps = false; text = if (voice) "🔊 Voce: sì" else "🔇 Voce: no"
+            isAllCaps = false; text = if (voice) "Voce: sì" else "Voce: no"
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8) }
-            setOnClickListener { voice = !voice; Fitness.setVoice(this@openTabata, voice); if (!voice) stopSpeaking(); text = if (voice) "🔊 Voce: sì" else "🔇 Voce: no" }
+            setOnClickListener { voice = !voice; Fitness.setVoice(this@openTabata, voice); if (!voice) stopSpeaking(); text = if (voice) "Voce: sì" else "Voce: no" }
         })
         body.addView(TextView(this).apply { text = "Lo schermo resta acceso durante l'allenamento. Tre bip brevi prima di ogni cambio, uno lungo al cambio."; textSize = 13f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(dp(8), dp(12), dp(8), 0) })
         s.onClose = { timer?.cancel(); tone?.release(); stopSpeaking(); window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }

@@ -182,7 +182,7 @@ private var coachSeed = System.currentTimeMillis()
 
 fun MainActivity.openCoach() {
     val plan = CoachStore.plan(this) ?: return coachSetup(null) { openCoach() }
-    openScreen("Il tuo coach", "⚙️", { coachSetup(CoachStore.plan(this)) { refreshTop() } }) { body, scr ->
+    openScreen("Il tuo coach", "⚙️", { coachSetup(CoachStore.plan(this)) { refreshTop() } }, actionDesc = "Impostazioni del coach") { body, scr ->
         fun render() {
             body.removeAllViews()
             val p = CoachStore.plan(this) ?: plan
@@ -202,7 +202,7 @@ fun MainActivity.openCoach() {
             val todayPlan = if (progPlan != null && coachTweaks.isEmpty()) progPlan else Coach.todayPlan(p, day, coachTweaks, sleepH, coachSeed, pers)
             val title = when {
                 ch != null && coachTweaks.isEmpty() -> "⏱ Contro il tempo: ${ch.name}"
-                restDay && coachTweaks.isEmpty() -> "Oggi riposo 😌"
+                restDay && coachTweaks.isEmpty() -> "Oggi riposo"
                 else -> todayPlan.name.substringAfter("· ")
             }
             card.addView(TextView(this).apply { text = title; textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
@@ -220,7 +220,7 @@ fun MainActivity.openCoach() {
                 if (todayPlan.exercises.size > 4) card.addView(TextView(this).apply { text = "… e altri ${todayPlan.exercises.size - 4}"; textSize = 13f; setTextColor(col(R.color.muted)) })
                 card.addView(primaryButton("▶ Inizia") { runPlan(todayPlan, coach = true) })
                 card.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                    text = "🔀 Cambia esercizi"; isAllCaps = false; setOnClickListener { coachSeed = System.currentTimeMillis(); render() }
+                    text = "Cambia esercizi"; isAllCaps = false; setOnClickListener { coachSeed = System.currentTimeMillis(); render() }
                 })
             } else card.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = "Voglio allenarmi lo stesso"; isAllCaps = false; setOnClickListener { coachTweaks = setOf(Coach.Tweak.SHORT); render() }
@@ -235,10 +235,11 @@ fun MainActivity.openCoach() {
                         row.forEach { t ->
                             val on = t in coachTweaks
                             addView(TextView(this@openCoach).apply {
-                                text = t.label; textSize = 13.5f; gravity = Gravity.CENTER; setPadding(dp(8), dp(10), dp(8), dp(10))
+                                text = t.label; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setPadding(dp(8), dp(10), dp(8), dp(10))
                                 setTextColor(if (on) col(R.color.onaccent) else col(R.color.text))
-                                background = roundBg(if (on) col(R.color.accent) else col(R.color.card), 18, if (on) null else col(R.color.stroke))
-                                setOnClickListener { coachTweaks = if (on) coachTweaks - t else coachTweaks + t; coachSeed = System.currentTimeMillis(); render() }
+                                background = roundBg(if (on) col(R.color.accent) else col(R.color.card), Design.RADIUS_PILL, if (on) null else col(R.color.stroke))
+                                minimumHeight = dp(Design.TOUCH_MIN); contentDescription = t.label + if (on) ", attivo" else ""
+                                pressable(Design.RADIUS_PILL); setOnClickListener { coachTweaks = if (on) coachTweaks - t else coachTweaks + t; coachSeed = System.currentTimeMillis(); render() }
                             }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
                         }
                         if (row.size == 1) addView(View(this@openCoach), LinearLayout.LayoutParams(0, 0, 1f))
@@ -301,10 +302,11 @@ fun MainActivity.coachSetup(cur: CoachPlan?, done: () -> Unit) {
         addView(LinearLayout(this@coachSetup).apply {
             items.forEachIndexed { i, t ->
                 addView(TextView(this@coachSetup).apply {
-                    text = t; textSize = 13.5f; setPadding(dp(12), dp(8), dp(12), dp(8))
+                    text = t; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setPadding(dp(14), dp(12), dp(14), dp(12))
                     setTextColor(if (i == sel) col(R.color.onaccent) else col(R.color.text))
-                    background = roundBg(if (i == sel) col(R.color.accent) else col(R.color.card), 16, if (i == sel) null else col(R.color.stroke))
-                    setOnClickListener { pick(i); render() }
+                    background = roundBg(if (i == sel) col(R.color.accent) else col(R.color.card), Design.RADIUS_PILL, if (i == sel) null else col(R.color.stroke))
+                    minimumHeight = dp(Design.TOUCH_MIN); contentDescription = t
+                    pressable(Design.RADIUS_PILL); setOnClickListener { pick(i); render() }
                 }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
             }
         })
@@ -318,8 +320,9 @@ fun MainActivity.coachSetup(cur: CoachPlan?, done: () -> Unit) {
             goals.forEach { g ->
                 val sel = g == goal
                 addView(TextView(this@coachSetup).apply {
-                    text = (if (sel) "● " else "○ ") + Coach.GOALS[g]!!.first; textSize = 15f; setPadding(dp(4), dp(7), dp(4), dp(7))
-                    setTextColor(if (sel) col(R.color.accent) else col(R.color.text)); setOnClickListener { goal = g; render() }
+                    text = (if (sel) "● " else "○ ") + Coach.GOALS[g]!!.first; textSize = Design.TEXT_BODY; setPadding(dp(4), dp(12), dp(4), dp(12))
+                    setTextColor(if (sel) col(R.color.accent) else col(R.color.text)); minimumHeight = dp(Design.TOUCH_MIN)
+                    contentDescription = Coach.GOALS[g]!!.first; pressable(); setOnClickListener { goal = g; render() }
                 })
             }
         })
@@ -335,7 +338,7 @@ fun MainActivity.coachSetup(cur: CoachPlan?, done: () -> Unit) {
         MoveInfos.BODY_PARTS.forEach { (k, v) -> box.addView(android.widget.CheckBox(this).apply { text = v; isChecked = k in avoid; setOnCheckedChangeListener { _, b -> if (b) avoid += k else avoid -= k } }) }
     }
     render()
-    val b = MaterialAlertDialogBuilder(this).setTitle(if (cur == null) "🤖 Il tuo programma" else "Cambia programma").setView(android.widget.ScrollView(this).apply { addView(box) })
+    val b = MaterialAlertDialogBuilder(this).setIcon(dialogIcon("🤖")).setTitle(if (cur == null) "Il tuo programma" else "Cambia programma").setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton(if (cur == null) "Comincia" else "Salva") { _, _ ->
             // il livello si tiene «fine» se non è cambiato, così non si perdono i Facile/Difficile
             val lv = if (cur != null && Coach.level(cur) == level) cur.level else level.toDouble()
@@ -350,7 +353,7 @@ fun MainActivity.coachFeedbackRow(parent: LinearLayout) {
     val p = CoachStore.plan(this) ?: return
     parent.addView(TextView(this).apply { text = "Com'è andata?"; textSize = 15f; gravity = Gravity.CENTER; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); setPadding(0, dp(14), 0, dp(4)) })
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), 0, dp(8), 0) }
-    listOf("😌 Facile", "👍 Giusta", "🥵 Difficile").forEachIndexed { i, t ->
+    listOf("Facile", "Giusta", "Difficile").forEachIndexed { i, t ->
         row.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = t; isAllCaps = false; textSize = 13.5f
             setOnClickListener {
@@ -373,7 +376,7 @@ private val chat = mutableListOf<Pair<String, String>>()   // ("user"|"assistant
 
 fun MainActivity.openCoachChat() {
     lateinit var send: (String) -> Unit
-    openScreen("Scrivi al coach", "⚙️", { aiSettings { refreshTop() } }) { body, scr ->
+    openScreen("Scrivi al coach", "⚙️", { aiSettings { refreshTop() } }, actionDesc = "Impostazioni AI") { body, scr ->
         val root = scr.view as LinearLayout
         val input = EditText(this).apply {
             hint = "Scrivi una domanda…"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -421,7 +424,7 @@ fun MainActivity.openCoachChat() {
                         .forEach { q -> listRow(body, "💬", q, null) { send(q) } }
                 }
             } else {
-                body.addView(TextView(this).apply { text = "Nuova conversazione"; textSize = 13f; setTextColor(col(R.color.accent)); gravity = Gravity.END; setPadding(0, dp(4), dp(6), dp(4)); setOnClickListener { chat.clear(); renderAll() } })
+                body.addView(TextView(this).apply { text = "Nuova conversazione"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.accent)); gravity = Gravity.CENTER_VERTICAL or Gravity.END; setPadding(dp(6), dp(4), dp(6), dp(4)); minimumHeight = dp(Design.TOUCH_MIN); contentDescription = "Nuova conversazione"; pressable(); setOnClickListener { chat.clear(); renderAll() } })
                 chat.forEach { (r, t) -> bubble(r, t) }
             }
             scrollDown()
@@ -440,7 +443,7 @@ fun MainActivity.openCoachChat() {
                         runOnUiThread {
                             busy = false; body.removeView(thinking)
                             r.onSuccess { a -> chat += "assistant" to a; bubble("assistant", a) }
-                                .onFailure { e -> chat.removeLastOrNull(); body.addView(TextView(this).apply { this.text = "⚠️ Non sono riuscito a chiedere al coach.\n${e.message}"; textSize = 13.5f; setTextColor(RED); setPadding(dp(6), dp(6), dp(6), dp(6)) }); input.setText(q) }
+                                .onFailure { e -> chat.removeLastOrNull(); body.addView(TextView(this).apply { this.text = "Non sono riuscito a chiedere al coach.\n${e.message}"; textSize = 13.5f; setTextColor(RED); setPadding(dp(6), dp(6), dp(6), dp(6)) }); input.setText(q) }
                             scrollDown()
                         }
                     }
@@ -450,9 +453,9 @@ fun MainActivity.openCoachChat() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(10)); setBackgroundColor(col(R.color.bg))
             addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(iconBox("📤", 46).apply {
-                background = roundBg(col(R.color.accent), 23); (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8); contentDescription = "Invia"
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES; isClickable = true; setOnClickListener { send(input.text.toString()) }
+            addView(iconBox("📤", Design.TOUCH_MIN).apply {
+                background = primaryBg(Design.RADIUS_PILL); (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8); contentDescription = "Invia"
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES; pressable(Design.RADIUS_PILL); setOnClickListener { send(input.text.toString()) }
                 ((this as android.widget.FrameLayout).getChildAt(0) as? IconView)?.color = col(R.color.onaccent)
             })
         }
@@ -492,8 +495,8 @@ private fun MainActivity.showChallenge(ch: ForTime) {
     box.addView(TextView(this).apply { text = ch.note + "\n${ch.rounds} giri di:"; textSize = 14f; setTextColor(col(R.color.text)); setPadding(0, 0, 0, dp(6)) })
     ch.items.forEach { it -> moveRow(box, it.move, it.label(), it.move?.let { m -> m.how.substringBefore('.') + "." }, it.move?.let { m -> { showMove(m) } }) }
     val pb = CoachStore.best(this, ch.id)
-    if (pb > 0) box.addView(TextView(this).apply { text = "🏅 Il tuo record: ${Challenges.clock(pb)} (${CoachStore.tries(this@showChallenge, ch.id)} volte)"; textSize = 14f; setTextColor(col(R.color.accent)); setPadding(0, dp(8), 0, 0) })
-    MaterialAlertDialogBuilder(this).setTitle("⏱ ${ch.name}").setView(android.widget.ScrollView(this).apply { addView(box) })
+    if (pb > 0) box.addView(TextView(this).apply { text = "Il tuo record: ${Challenges.clock(pb)} (${CoachStore.tries(this@showChallenge, ch.id)} volte)"; textSize = 14f; setTextColor(col(R.color.accent)); setPadding(0, dp(8), 0, 0) })
+    MaterialAlertDialogBuilder(this).setIcon(dialogIcon("⏱")).setTitle(ch.name).setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton("▶ Via!") { _, _ -> runChallenge(ch) }.setNegativeButton("Chiudi", null).show()
 }
 
@@ -506,7 +509,7 @@ fun MainActivity.runChallenge(ch: ForTime) {
     val tone = runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 80) }.getOrNull()
     val voice = Fitness.voice(this)
     fun say(t: String) { if (voice) speak(t) }
-    openScreen("⏱ ${ch.name}") { body, s ->
+    openScreen(ch.name) { body, s ->
         val clock = TextView(this).apply { textSize = 56f; setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)) }
         fun elapsed() = if (startedAt == 0L) 0L else (if (pausedAt > 0) pausedAt else System.currentTimeMillis()) - startedAt - pausedTotal
         lateinit var render: () -> Unit
@@ -594,7 +597,7 @@ fun MainActivity.aiProgramDialog(done: () -> Unit) {
             (if (AiKeys.sendProfile(this@aiProgramDialog)) ", età e peso." else " (età e peso solo se li permetti nelle impostazioni della chat).")
         textSize = 14f; setTextColor(col(R.color.text)); setPadding(0, 0, 0, dp(10))
     }, extra)
-    MaterialAlertDialogBuilder(this).setTitle("✨ Programma con l'AI").setView(box).setPositiveButton("Prepara") { _, _ ->
+    MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✨")).setTitle("Programma con l'AI").setView(box).setPositiveButton("Prepara") { _, _ ->
         val wait = MaterialAlertDialogBuilder(this).setTitle("Sto preparando il programma…").setMessage("Può volerci fino a un minuto.").setCancelable(false).show()
         io.execute {
             val r = CoachAi.ask(this, listOf("user" to Coach.programRequest(p, extra.text.toString())), maxTokens = 6000)

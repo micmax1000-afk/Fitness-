@@ -195,15 +195,16 @@ fun Context.moveView(m: Move?, sizeDp: Int, animate: Boolean = true, muscles: Se
 fun Context.moveRow(parent: LinearLayout, m: Move?, title: String, sub: String?, onClick: (() -> Unit)?) {
     val r = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        background = roundBg(col(R.color.card), 16, col(R.color.stroke)); setPadding(dp(10), dp(8), dp(12), dp(8))
+        background = roundBg(col(R.color.card), Design.RADIUS_CARD, col(R.color.stroke)); setPadding(dp(10), dp(8), dp(12), dp(8))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-        if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
+        minimumHeight = dp(Design.TOUCH_MIN)
+        if (onClick != null) { contentDescription = if (sub.isNullOrBlank()) title else "$title. $sub"; pressable(); setOnClickListener { onClick() } }
     }
     if (m != null) r.addView(MoveView(this, m, animate = false).apply { background = roundBg(col(R.color.icbg), 12) }, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(12) })
     else r.addView(TextView(this).apply { text = "🏋️"; textSize = 22f; gravity = Gravity.CENTER; background = roundBg(col(R.color.icbg), 12) }, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(12) })
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    col.addView(TextView(this).apply { text = title; textSize = 15f; setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD) })
-    if (!sub.isNullOrBlank()) col.addView(TextView(this).apply { text = sub; textSize = 12.5f; setTextColor(col(R.color.muted)) })
+    col.addView(TextView(this).apply { text = title; textSize = Design.TEXT_TITLE; setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+    if (!sub.isNullOrBlank()) col.addView(TextView(this).apply { text = sub; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)) })
     r.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
     parent.addView(r)
 }
@@ -387,11 +388,12 @@ fun MainActivity.openGenerator(start: Moves.Goal? = null) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(2), dp(2), dp(2), dp(6)) }
             items.forEachIndexed { i, t ->
                 row.addView(TextView(this).apply {
-                    text = t; textSize = 13.5f; gravity = Gravity.CENTER; setPadding(dp(12), dp(9), dp(12), dp(9))
+                    text = t; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setPadding(dp(14), dp(12), dp(14), dp(12))
                     setTextColor(if (i == sel) col(R.color.onaccent) else col(R.color.text))
-                    background = roundBg(if (i == sel) col(R.color.accent) else col(R.color.card), 18, if (i == sel) null else col(R.color.stroke))
+                    background = roundBg(if (i == sel) col(R.color.accent) else col(R.color.card), Design.RADIUS_PILL, if (i == sel) null else col(R.color.stroke))
                     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) }
-                    setOnClickListener { onPick(i) }
+                    minimumHeight = dp(Design.TOUCH_MIN); contentDescription = t
+                    pressable(Design.RADIUS_PILL); setOnClickListener { onPick(i) }
                 })
             }
             return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
@@ -404,16 +406,16 @@ fun MainActivity.openGenerator(start: Moves.Goal? = null) {
                 val sel = g == goal
                 body.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(9), dp(12), dp(9))
-                    background = roundBg(if (sel) col(R.color.icbg) else col(R.color.card), 14, if (sel) col(R.color.accent) else col(R.color.stroke))
+                    background = roundBg(if (sel) col(R.color.icbg) else col(R.color.card), Design.RADIUS_CARD, if (sel) col(R.color.accent) else col(R.color.stroke))
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
-                    addView(TextView(this@openGenerator).apply { text = g.emoji; textSize = 20f }, LinearLayout.LayoutParams(dp(36), -2))
+                    addView(plainIcon(g.emoji, 28, if (sel) col(R.color.primary) else col(R.color.muted)).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8) })
                     addView(LinearLayout(this@openGenerator).apply {
                         orientation = LinearLayout.VERTICAL
                         addView(TextView(this@openGenerator).apply { text = g.label; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
                         addView(TextView(this@openGenerator).apply { text = g.sub; textSize = 12.5f; setTextColor(col(R.color.muted)) })
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     if (sel) addView(TextView(this@openGenerator).apply { text = "✓"; textSize = 18f; setTextColor(col(R.color.accent)) })
-                    isClickable = true; setOnClickListener { goal = g; seed = System.currentTimeMillis(); save(); render() }
+                    minimumHeight = dp(Design.TOUCH_MIN); contentDescription = "${g.label}. ${g.sub}"; pressable(); setOnClickListener { goal = g; seed = System.currentTimeMillis(); save(); render() }
                 })
             }
             sectionLabel(body, "QUANTO TEMPO")
@@ -461,7 +463,7 @@ object CustomMoves {
 fun MainActivity.createMoveDialog(prefill: String = "") {
     if (AiKeys.ready(this).isEmpty()) { aiSettings { }; return }
     val desc = field("Es. «esercizio per le spalle con l'elastico» o «addominali da seduto»", prefill, multiline = true).apply { minLines = 2 }
-    MaterialAlertDialogBuilder(this).setTitle("✨ Crea un esercizio").setView(form(desc, TextView(this).apply {
+    MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✨")).setTitle("Crea un esercizio").setView(form(desc, TextView(this).apply {
         text = "Descrivi zona, livello, attrezzo e se vuoi senza salti. L'AI usa gli attrezzi che hai nel coach. Prima di salvare vedi disegno e scheda. Puoi anche adattare un esercizio creato tenendo premuto."; textSize = 12.5f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0)
     })).setPositiveButton("Crea") { _, _ ->
         val d = desc.text.toString().trim()
@@ -494,7 +496,7 @@ private fun MainActivity.previewCustomMove(m: Move, info: MoveInfo, desc: String
         textSize = 13.5f; setTextColor(col(R.color.muted))
     })
     box.addView(TextView(this).apply { text = "Il disegno lo fa l'AI: se non ti convince, tocca «Rifai»."; textSize = 12f; setTextColor(col(R.color.muted)); setPadding(0, dp(8), 0, 0) })
-    MaterialAlertDialogBuilder(this).setTitle("✨ ${m.name}").setView(android.widget.ScrollView(this).apply { addView(box) })
+    MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✨")).setTitle(m.name).setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton("Salva") { _, _ -> CustomMoves.add(this, CustomMoves.Entry(m, info)); toast("✓ «${m.name}» aggiunto agli esercizi"); pop(); openMoves() }
         .setNeutralButton("Rifai") { _, _ -> createMoveDialog(desc) }
         .setNegativeButton("Annulla", null).show()

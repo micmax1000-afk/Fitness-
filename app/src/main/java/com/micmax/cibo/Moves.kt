@@ -1057,6 +1057,6 @@ object Moves {
                 if (minutes >= 15) byId("respiro")?.let { out += Ex(it.name, 1, 0, 0, seconds = 60) }
             }
         }
-        return WorkoutPlan(Fitness.newPlanId(), "${goal.emoji} ${goal.label} · $minutes min · ${LEVELS[lv].lowercase()}", out)
+        return WorkoutPlan(Fitness.newPlanId(), "${goal.label} · $minutes min · ${LEVELS[lv].lowercase()}", out)
     }
 }

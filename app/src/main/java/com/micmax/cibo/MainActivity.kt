@@ -103,31 +103,38 @@ class MainActivity : AppCompatActivity() {
 
     fun refreshTop() { stack.lastOrNull()?.refresh?.invoke() }
 
-    fun header(title: String, action: String?, onAction: (() -> Unit)?, back: Boolean = true, onBack: (() -> Unit)? = null): LinearLayout = LinearLayout(this).apply {
+    fun header(title: String, action: String?, onAction: (() -> Unit)?, back: Boolean = true, onBack: (() -> Unit)? = null, actionDesc: String? = null): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(12), dp(8))
-        if (back) addView(TextView(this@MainActivity).apply { text = "‹"; textSize = 32f; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); contentDescription = "Indietro"; setOnClickListener { (onBack ?: { pop() })() } }, LinearLayout.LayoutParams(dp(48), dp(44)))
+        if (back) addView(TextView(this@MainActivity).apply {
+            text = "‹"; textSize = 32f; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); contentDescription = "Indietro"
+            pressable(Design.RADIUS_PILL); setOnClickListener { (onBack ?: { pop() })() }
+        }, LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN)))
         // titoli lunghi: più piccoli e su due righe, invece di tagliarli
         addView(TextView(this@MainActivity).apply {
-            text = title; textSize = if (title.length > 22) 16.5f else 19f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
+            text = title; textSize = if (title.length > 22) Design.TEXT_TITLE else Design.TEXT_HEADING; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
             maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 0.95f)
             if (!back) setPadding(dp(12), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        if (action != null && Icons.has(action)) addView(iconBox(action, 44).apply {
-            background = roundBg(col(R.color.card), 22, col(R.color.stroke)); isClickable = true; contentDescription = "Impostazioni"
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES; setOnClickListener { onAction?.invoke() }
+        if (action != null && Icons.has(action)) addView(iconBox(action, Design.TOUCH_MIN).apply {
+            background = roundBg(col(R.color.card), Design.RADIUS_PILL, col(R.color.stroke))
+            contentDescription = actionDesc ?: if (Icons.key(action) == "⚙") "Impostazioni" else action
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            pressable(Design.RADIUS_PILL); setOnClickListener { onAction?.invoke() }
         })
         else if (action != null) addView(TextView(this@MainActivity).apply {
-            text = action; textSize = 15f; setTextColor(col(R.color.onaccent)); setTypeface(typeface, android.graphics.Typeface.BOLD)
-            background = roundBg(col(R.color.accent), 18); setPadding(dp(16), dp(8), dp(16), dp(8)); setOnClickListener { onAction?.invoke() }
+            text = action; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.onprimary)); setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = primaryBg(Design.RADIUS_PILL); setPadding(dp(16), dp(8), dp(16), dp(8))
+            minimumHeight = dp(Design.TOUCH_MIN); contentDescription = actionDesc ?: action
+            pressable(Design.RADIUS_PILL); setOnClickListener { onAction?.invoke() }
         })
     }
 
     /** Una pagina con titolo e freccia indietro. [build] riempie il contenuto; [Scr.refresh] ridisegna quando ci si torna. */
-    fun openScreen(title: String, action: String? = null, onAction: (() -> Unit)? = null, build: (body: LinearLayout, scr: Scr) -> Unit): Scr {
+    fun openScreen(title: String, action: String? = null, onAction: (() -> Unit)? = null, actionDesc: String? = null, build: (body: LinearLayout, scr: Scr) -> Unit): Scr {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.bg)) }
         val scr = Scr(root)
-        root.addView(header(title, action, onAction))
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(24)) }
+        root.addView(header(title, action, onAction, actionDesc = actionDesc))
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(Design.PAD_SCREEN), dp(4), dp(Design.PAD_SCREEN), dp(24)) }
         root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
         build(body, scr)
         push(scr)
@@ -187,39 +194,185 @@ class MainActivity : AppCompatActivity() {
     fun stopSpeaking() { tts?.stop() }
 
     // ---------- home: tre aree con la barra in basso (Cibo, Fitness, Salute) ----------
+    // 1.9.0: le tre home parlano lo stesso linguaggio (header con icona e sottotitolo, sezioni,
+    // scheda riepilogo con anelli, schede a 2 colonne con sottotitolo e freccia, riga AI viola).
     private var homeTab = 0
+
+    /** Solo per le prove automatiche (Selftest): mostra una delle tre home. */
+    fun showHomeTab(tab: Int) { homeTab = tab; refreshTop() }
 
     private fun buildHome(): Scr {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.bg)) }
         val scr = Scr(root)
         val headerBox = FrameLayout(this)
         root.addView(headerBox)
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(24)) }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(Design.PAD_SCREEN), dp(4), dp(Design.PAD_SCREEN), dp(24)) }
         root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(col(R.color.card)); setPadding(0, dp(4), 0, dp(4)) }
         root.addView(View(this).apply { setBackgroundColor(col(R.color.stroke)) }, LinearLayout.LayoutParams(-1, dp(1)))
         root.addView(bar, LinearLayout.LayoutParams(-1, -2))
         val tabs = listOf(Triple("🍽", "Cibo", 0), Triple("🏃", "Fitness", 1), Triple("💓", "Salute", 2))
 
-        fun tiles(items: List<Triple<String, String, () -> Unit>>) {
-            val grid = android.widget.GridLayout(this).apply { columnCount = 3 }
-            items.forEach { (e, t, f) ->
+        fun homeHeader(icon: String, title: String, sub: String): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(12), dp(6))
+            addView(plainIcon(icon, 54, Icons.tint(icon) ?: col(R.color.primary)))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0)
+                addView(TextView(this@MainActivity).apply {
+                    text = title; textSize = Design.TEXT_HERO; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = sub; textSize = Design.TEXT_BODY
+                    setTypeface(typeface, android.graphics.Typeface.ITALIC); setTextColor(col(R.color.muted))
+                })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(iconBox("⚙️", Design.TOUCH_MIN).apply {
+                background = roundBg(col(R.color.card), Design.RADIUS_PILL, col(R.color.stroke))
+                contentDescription = "Impostazioni"; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                pressable(Design.RADIUS_PILL); setOnClickListener { openSettings() }
+            })
+        }
+
+        /** Scheda riepilogo con pillola blu «IL TUO RIEPILOGO» e chip «Oggi»: uguale nelle tre aree. */
+        fun summaryCard(): LinearLayout {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundBg(col(R.color.card), Design.RADIUS_CARD, col(R.color.stroke))
+                setPadding(dp(12), dp(12), dp(12), dp(14))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            }
+            card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = "IL TUO RIEPILOGO"; textSize = Design.TEXT_CAPTION; letterSpacing = 0.04f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.onprimary))
+                    background = primaryBg(Design.RADIUS_PILL)
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                })
+                addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = roundBg(col(R.color.track), Design.RADIUS_PILL); setPadding(dp(10), dp(5), dp(12), dp(5))
+                    addView(plainIcon("📅", 18, col(R.color.muted)))
+                    addView(TextView(this@MainActivity).apply {
+                        text = "Oggi"; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); setPadding(dp(5), 0, 0, 0)
+                    })
+                })
+            })
+            return card
+        }
+
+        fun summaryRing(icon: String, value: String, label: String, goal: String, progress: Double, color: Int, onClick: () -> Unit) =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                contentDescription = "$label: $value. Obiettivo: $goal"
+                minimumHeight = dp(Design.TOUCH_MIN)
+                setPadding(dp(2), dp(10), dp(2), 0)
+                pressable(); setOnClickListener { onClick() }
+                val frame = FrameLayout(this@MainActivity)
+                frame.addView(RingView(this@MainActivity).apply {
+                    this.progress = progress; this.color = color; thicknessDp = 8f
+                }, FrameLayout.LayoutParams(-1, -1))
+                frame.addView(plainIcon(icon, 32, color).apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER)
+                })
+                addView(frame, LinearLayout.LayoutParams(dp(78), dp(78)))
+                addView(TextView(this@MainActivity).apply {
+                    text = value; textSize = if (value.length > 6) Design.TEXT_TITLE else Design.TEXT_HEADING; gravity = Gravity.CENTER
+                    setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
+                    setPadding(0, dp(6), 0, 0)
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = label; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.text))
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "Obiettivo: $goal"; textSize = Design.TEXT_CAPTION; gravity = Gravity.CENTER; setTextColor(color)
+                    background = roundBg((color and 0x00FFFFFF) or 0x24000000, Design.RADIUS_PILL)
+                    setPadding(dp(7), dp(4), dp(7), dp(4))
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) }
+                })
+            }
+
+        fun ringsRow(rings: List<View>): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            rings.forEachIndexed { i, r ->
+                if (i > 0) addView(View(this@MainActivity).apply { setBackgroundColor(col(R.color.stroke)) },
+                    LinearLayout.LayoutParams(dp(1), dp(120)).apply { topMargin = dp(28) })
+                addView(r, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
+
+        data class HomeAction(val icon: String, val title: String, val sub: String, val color: Int, val go: () -> Unit)
+
+        /** Schede a 2 colonne con icona, titolo, sottotitolo e freccia: uguali nelle tre aree. */
+        fun actionCards(actions: List<HomeAction>) {
+            val grid = android.widget.GridLayout(this).apply { columnCount = 2 }
+            actions.forEach { a ->
                 grid.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = roundBg(col(R.color.card), 16, col(R.color.stroke)); setPadding(dp(4), dp(14), dp(4), dp(12))
-                    addView(iconBox(e, 46).apply { (layoutParams as LinearLayout.LayoutParams).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(6) } })
-                    addView(TextView(this@MainActivity).apply { text = t; textSize = 13f; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD) })
-                    setOnClickListener { f() }
-                }, android.widget.GridLayout.LayoutParams().apply { width = 0; columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f); setMargins(dp(4), dp(4), dp(4), dp(4)) })
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = roundBg(col(R.color.card), Design.RADIUS_CARD, col(R.color.stroke))
+                    setPadding(dp(10), dp(12), dp(6), dp(12)); minimumHeight = dp(72)
+                    contentDescription = "${a.title}. ${a.sub}"
+                    pressable(); setOnClickListener { a.go() }
+                    addView(plainIcon(a.icon, 34, a.color))
+                    addView(LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, 0, 0)
+                        addView(TextView(this@MainActivity).apply {
+                            text = a.title; textSize = Design.TEXT_BODY; maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
+                        })
+                        addView(TextView(this@MainActivity).apply {
+                            text = a.sub; textSize = Design.TEXT_CAPTION; maxLines = 2
+                            ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(col(R.color.muted))
+                        })
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(TextView(this@MainActivity).apply {
+                        text = "›"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(dp(16), -2))
+                }, android.widget.GridLayout.LayoutParams().apply {
+                    width = 0
+                    columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(4), dp(5), dp(4), dp(5))
+                })
             }
             body.addView(grid)
         }
-        fun card(): LinearLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = roundBg(col(R.color.card), 18, col(R.color.stroke)); setPadding(dp(16), dp(14), dp(16), dp(10))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-        }
-        fun aiRow(what: String) {
+
+        /** Riga AI viola, stessa forma in Cibo e Fitness; apre le impostazioni AI. */
+        fun aiCard(titleOn: String, subOn: String, subOff: String) {
             val on = AiKeys.ready(this).isNotEmpty()
-            listRow(body, "✨", if (on) "AI attiva" else "Attiva l'AI (facoltativa)", if (on) what else "Con la tua chiave gratuita: $what") { aiSettings { refreshTop() } }
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = roundBg(col(R.color.ai_bg), Design.RADIUS_CARD)
+                setPadding(dp(12), dp(12), dp(8), dp(12)); minimumHeight = dp(72)
+                contentDescription = if (on) "$titleOn. $subOn" else "Attiva l'AI (facoltativa). Con la tua chiave gratuita: $subOff"
+                pressable(); setOnClickListener { aiSettings { refreshTop() } }
+                addView(FrameLayout(this@MainActivity).apply {
+                    background = roundBg(col(R.color.card), Design.RADIUS_PILL)
+                    layoutParams = LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN))
+                    addView(plainIcon("🤖", 30, col(R.color.ai)).apply {
+                        layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER)
+                    })
+                })
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0)
+                    addView(TextView(this@MainActivity).apply {
+                        text = if (on) titleOn else "Attiva l'AI (facoltativa)"; textSize = Design.TEXT_TITLE
+                        setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = if (on) subOn else "Con la tua chiave gratuita: $subOff"
+                        textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted))
+                    })
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(TextView(this@MainActivity).apply {
+                    text = "›"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(20), -2))
+            })
         }
 
         fun renderFood() {
@@ -227,21 +380,38 @@ class MainActivity : AppCompatActivity() {
             val tot = Food.totals(Food.day(Food.load(this), key))
             val target = Food.targets(this)
             val ml = Food.waterMl(this); val goal = Food.waterGoal(this)
-            sectionLabel(body, "OGGI")
-            val c = card()
-            val kcalColor = if (target == null) col(R.color.accent) else if (tot.kcal > target.kcal * 1.1) RED else if (tot.kcal > target.kcal * 0.9) AMBER else col(R.color.accent)
-            val rings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4)) }
-            fun ring(v: View) = rings.addView(v, LinearLayout.LayoutParams(0, -2, 1f))
-            ring(ringStat("Calorie", "${tot.kcal.toInt()}", target?.let { "di ${it.kcal}" } ?: "kcal", target?.let { tot.kcal / it.kcal } ?: 0.0, kcalColor) { openDiary() })
-            ring(ringStat("Acqua", if (ml >= 1000) String.format(Locale.ITALIAN, "%.1f l", ml / 1000.0) else "$ml ml", "di ${String.format(Locale.ITALIAN, "%.1f", goal / 1000.0)} l", ml.toDouble() / goal, BLUE) { openWater() })
-            c.addView(rings)
+            val c = summaryCard()
+            val kcalColor = when {
+                target == null -> col(R.color.primary)
+                tot.kcal > target.kcal * 1.1 -> col(R.color.danger)
+                tot.kcal > target.kcal * 0.9 -> col(R.color.warning)
+                else -> col(R.color.primary)
+            }
+            c.addView(ringsRow(listOf(
+                summaryRing("🍽", "${tot.kcal.toInt()}", "Calorie",
+                    target?.let { "${it.kcal} kcal" } ?: "da impostare",
+                    target?.let { tot.kcal / it.kcal } ?: 0.0, kcalColor) { openDiary() },
+                summaryRing("💧", if (ml >= 1000) String.format(Locale.ITALIAN, "%.1f l", ml / 1000.0) else "$ml ml", "Acqua",
+                    "${String.format(Locale.ITALIAN, "%.1f", goal / 1000.0)} l",
+                    ml.toDouble() / goal, col(R.color.info)) { openWater() }
+            )))
             val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            fun small(t: String, f: () -> Unit) = btns.addView(TextView(this).apply {
-                text = t; textSize = 14f; gravity = Gravity.CENTER; setTextColor(col(R.color.text)); background = roundBg(col(R.color.bg), 14, col(R.color.stroke))
-                setPadding(dp(10), dp(10), dp(10), dp(10)); setOnClickListener { f() }
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(6), dp(3), 0) })
-            small("💧 +${Food.glass(this)} ml") { Food.addWater(this, Food.glass(this)); refreshTop() }
-            small("＋ Pasto") { addMealMenu() }
+            btns.addView(TextView(this).apply {
+                text = "Acqua +${Food.glass(this@MainActivity)} ml"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER
+                setTextColor(col(R.color.primary)); setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = roundBg(col(R.color.card), Design.RADIUS_CARD, col(R.color.stroke))
+                setPadding(dp(10), dp(10), dp(10), dp(10)); minimumHeight = dp(Design.TOUCH_MIN)
+                contentDescription = "Aggiungi un bicchiere d'acqua: ${Food.glass(this@MainActivity)} ml"
+                pressable(); setOnClickListener { Food.addWater(this@MainActivity, Food.glass(this@MainActivity)); refreshTop() }
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(12), dp(3), 0) })
+            btns.addView(TextView(this).apply {
+                text = "+ Pasto"; textSize = Design.TEXT_TITLE; gravity = Gravity.CENTER
+                setTextColor(col(R.color.onprimary)); setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = primaryBg()
+                setPadding(dp(10), dp(10), dp(10), dp(10)); minimumHeight = dp(Design.TOUCH_MIN)
+                contentDescription = "Aggiungi un pasto"
+                pressable(); setOnClickListener { addMealMenu() }
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(12), dp(3), 0) })
             c.addView(btns)
             body.addView(c)
             // menu di oggi
@@ -252,49 +422,19 @@ class MainActivity : AppCompatActivity() {
                 today.forEach { (mm, r) -> listRow(body, "🍳", r.title, mm + (r.time.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")) { showRecipe(r) } }
             }
             sectionLabel(body, "CIBO")
-            tiles(listOf(Triple("📒", "Diario") { openDiary() }, Triple("💧", "Acqua") { openWater() }, Triple("🍳", "Ricette") { openRecipes() },
-                Triple("📅", "Menu") { openMenu() }, Triple("🛒", "Spesa") { openShopping() }, Triple("🧮", "Fabbisogno") { openCalculator() }))
+            actionCards(listOf(
+                HomeAction("📒", "Diario", "Pasti e calorie di oggi", col(R.color.primary)) { openDiary() },
+                HomeAction("💧", "Acqua", "Bicchieri e obiettivo", col(R.color.info)) { openWater() },
+                HomeAction("🍳", "Ricette", "Le tue ricette", col(R.color.warning)) { openRecipes() },
+                HomeAction("📅", "Menu", "Pranzo e cena della settimana", col(R.color.primary)) { openMenu() },
+                HomeAction("🛒", "Spesa", "Lista da spuntare", col(R.color.info)) { openShopping() },
+                HomeAction("🧮", "Fabbisogno", "Calorie per il tuo obiettivo", col(R.color.ai)) { openCalculator() }
+            ))
             sectionLabel(body, "AI PER LA CUCINA")
-            aiRow("foto del pasto, ricette e menu della settimana")
+            aiCard("AI per la cucina", "Foto del pasto, ricette e menu della settimana", "foto del pasto, ricette e menu della settimana")
             if (Food.load(this).isEmpty() && recipes.isEmpty() && Health.load(this).isEmpty()) {
-                hintLabel(body, "Hai già dati in Web Launcher (diario, ricette, peso, farmaci, allenamenti)? In ⚙️ → «Importa da Web Launcher» li porti qui.")
+                hintLabel(body, "Hai già dati in Web Launcher (diario, ricette, peso, farmaci, allenamenti)? In Impostazioni → «Importa da Web Launcher» li porti qui.")
             }
-        }
-
-        // ---------- home Fitness (grafica 1.8.1) ----------
-        val fitBlue = 0xFF0B84E5.toInt()
-        val fitBlueDark = 0xFF4DA3FF.toInt()
-        fun isNight() = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        fun fitAccent() = if (isNight()) fitBlueDark else fitBlue
-
-        fun fitnessHeader(): LinearLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(12), dp(12), dp(6))
-            addView(plainIcon("🏃", 54, fitAccent()))
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0)
-                addView(TextView(this@MainActivity).apply {
-                    text = "Fitness"; textSize = 30f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
-                })
-                addView(TextView(this@MainActivity).apply {
-                    text = "Piccoli passi, grandi risultati"; textSize = 14.5f
-                    setTypeface(typeface, android.graphics.Typeface.ITALIC); setTextColor(col(R.color.muted))
-                })
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(iconBox("⚙️", 44).apply {
-                background = roundBg(col(R.color.card), 22, col(R.color.stroke)); isClickable = true; isFocusable = true
-                contentDescription = "Impostazioni"; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                setOnClickListener { openSettings() }
-            })
-        }
-
-        fun fitSection(text: String) {
-            body.addView(TextView(this).apply {
-                this.text = text; textSize = 16f; letterSpacing = 0.02f
-                setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
-                setPadding(dp(2), dp(18), dp(2), dp(8))
-            })
         }
 
         fun renderFitness() {
@@ -308,172 +448,39 @@ class MainActivity : AppCompatActivity() {
             val sleepMin: Long? = night?.sleepMin?.toLong()
                 ?: manualSleep?.takeIf { System.currentTimeMillis() - it.time < 36 * 3_600_000L }?.let { (it.v1 * 60).toLong() }
 
-            // --- card riepilogo con i tre anelli ---
-            val summary = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = roundBg(col(R.color.card), 20, col(R.color.stroke))
-                setPadding(dp(12), dp(12), dp(12), dp(14))
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
-            }
-            summary.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                addView(TextView(this@MainActivity).apply {
-                    text = "IL TUO RIEPILOGO"; textSize = 13f; letterSpacing = 0.04f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
-                    background = gradBg(0xFF0B84E5.toInt(), 0xFF0A6ED1.toInt(), 10)
-                    setPadding(dp(12), dp(6), dp(12), dp(6))
-                })
-                addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
-                addView(LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                    background = roundBg(col(R.color.track), 14); setPadding(dp(10), dp(5), dp(12), dp(5))
-                    addView(plainIcon("📅", 18, col(R.color.muted)))
-                    addView(TextView(this@MainActivity).apply {
-                        text = "Oggi"; textSize = 13f; setTextColor(col(R.color.muted)); setPadding(dp(5), 0, 0, 0)
-                    })
-                })
-            })
-
-            fun summaryRing(icon: String, value: String, label: String, goal: String, progress: Double, color: Int, onClick: () -> Unit) =
-                LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                    isClickable = true; isFocusable = true
-                    contentDescription = "$label: $value. Obiettivo: $goal"
-                    setPadding(dp(2), dp(10), dp(2), 0)
-                    setOnClickListener { onClick() }
-                    val frame = FrameLayout(this@MainActivity)
-                    frame.addView(RingView(this@MainActivity).apply {
-                        this.progress = progress; this.color = color; thicknessDp = 8f
-                    }, FrameLayout.LayoutParams(-1, -1))
-                    frame.addView(plainIcon(icon, 32, color).apply {
-                        layoutParams = FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER)
-                    })
-                    addView(frame, LinearLayout.LayoutParams(dp(78), dp(78)))
-                    addView(TextView(this@MainActivity).apply {
-                        text = value; textSize = if (value.length > 6) 18f else 21f; gravity = Gravity.CENTER
-                        setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
-                        setPadding(0, dp(6), 0, 0)
-                    })
-                    addView(TextView(this@MainActivity).apply {
-                        text = label; textSize = 13.5f; gravity = Gravity.CENTER; setTextColor(col(R.color.text))
-                    })
-                    addView(TextView(this@MainActivity).apply {
-                        text = "Obiettivo: $goal"; textSize = 11f; gravity = Gravity.CENTER; setTextColor(color)
-                        background = roundBg((color and 0x00FFFFFF) or (if (isNight()) 0x33000000 else 0x1F000000), 12)
-                        setPadding(dp(7), dp(4), dp(7), dp(4))
-                        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) }
-                    })
-                }
-
-            val rings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            fun separator() = rings.addView(View(this).apply {
-                setBackgroundColor(col(R.color.stroke))
-            }, LinearLayout.LayoutParams(dp(1), dp(120)).apply { topMargin = dp(28) })
-            rings.addView(summaryRing("🚶",
-                if (steps > 0) String.format(Locale.ITALIAN, "%,d", steps) else "—", "Passi",
-                String.format(Locale.ITALIAN, "%,d", stepGoal),
-                if (stepGoal > 0) steps.toDouble() / stepGoal else 0.0, fitAccent()) { openSteps() },
-                LinearLayout.LayoutParams(0, -2, 1f))
-            separator()
-            rings.addView(summaryRing("🏋️", "$n", "Allenamenti", "$wgoal",
-                n.toDouble() / wgoal, 0xFF16A34A.toInt()) { openTrain() },
-                LinearLayout.LayoutParams(0, -2, 1f))
-            separator()
-            rings.addView(summaryRing("🌙",
-                sleepMin?.let { Hc.duration(it) } ?: "—", "Sonno", "8h",
-                (sleepMin ?: 0L) / 480.0, if (isNight()) 0xFFA78BFA.toInt() else 0xFF7C3AED.toInt()) { openSleep() },
-                LinearLayout.LayoutParams(0, -2, 1f))
-            summary.addView(rings)
+            val summary = summaryCard()
+            summary.addView(ringsRow(listOf(
+                summaryRing("🚶", if (steps > 0) String.format(Locale.ITALIAN, "%,d", steps) else "—", "Passi",
+                    String.format(Locale.ITALIAN, "%,d", stepGoal),
+                    if (stepGoal > 0) steps.toDouble() / stepGoal else 0.0, col(R.color.primary)) { openSteps() },
+                summaryRing("🏋️", "$n", "Allenamenti", "$wgoal",
+                    n.toDouble() / wgoal, col(R.color.warning)) { openTrain() },
+                summaryRing("🌙", sleepMin?.let { Hc.duration(it) } ?: "—", "Sonno", "8h",
+                    (sleepMin ?: 0L) / 480.0, col(R.color.ai)) { openSleep() }
+            )))
             body.addView(summary)
 
-            // --- pulsante principale ---
-            fitSection("DA DOVE VUOI INIZIARE?")
+            sectionLabel(body, "DA DOVE VUOI INIZIARE?")
             body.addView(TextView(this).apply {
                 text = "▶   Inizia allenamento"; textSize = 18f; gravity = Gravity.CENTER
-                setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
-                background = gradBg(0xFF1293F2.toInt(), 0xFF0A6ED1.toInt(), 18)
-                setPadding(dp(12), dp(16), dp(12), dp(16))
-                isClickable = true; isFocusable = true; contentDescription = "Inizia allenamento"
-                setOnClickListener { openTrain() }
+                setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.onprimary))
+                background = primaryBg()
+                setPadding(dp(12), dp(16), dp(12), dp(16)); minimumHeight = dp(Design.TOUCH_MIN)
+                contentDescription = "Inizia allenamento"
+                pressable(); setOnClickListener { openTrain() }
             })
 
-            // --- sei schede ---
-            data class FitAction(val icon: String, val title: String, val sub: String, val color: Int, val go: () -> Unit)
-            val actions = listOf(
-                FitAction("📋", "Le mie schede", "I tuoi programmi", fitAccent()) { openPlans() },
-                FitAction("🏋️", "Esercizi", "Scopri gli esercizi", 0xFFF97316.toInt()) { openMoves() },
-                FitAction("👤", "Coach", "Il tuo personal trainer", 0xFF16A34A.toInt()) { openCoach() },
-                FitAction("⏱", "Tabata", "Allenamenti veloci", 0xFFDC2626.toInt()) { openTabata() },
-                FitAction("👟", "Passi", "Monitora i tuoi passi", 0xFF16A34A.toInt()) { openSteps() },
-                FitAction("🛏", "Sonno", "Migliora il tuo riposo", if (isNight()) 0xFFA78BFA.toInt() else 0xFF7C3AED.toInt()) { openSleep() }
-            )
-            val grid = android.widget.GridLayout(this).apply { columnCount = 2 }
-            actions.forEach { a ->
-                grid.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                    background = roundBg(col(R.color.card), 16, col(R.color.stroke))
-                    setPadding(dp(10), dp(12), dp(6), dp(12)); minimumHeight = dp(72)
-                    isClickable = true; isFocusable = true
-                    contentDescription = "${a.title}. ${a.sub}"
-                    setOnClickListener { a.go() }
-                    addView(plainIcon(a.icon, 34, a.color))
-                    addView(LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, 0, 0)
-                        addView(TextView(this@MainActivity).apply {
-                            text = a.title; textSize = 14f; maxLines = 1
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                            setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
-                        })
-                        addView(TextView(this@MainActivity).apply {
-                            text = a.sub; textSize = 11.5f; maxLines = 2
-                            ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(col(R.color.muted))
-                        })
-                    }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(TextView(this@MainActivity).apply {
-                        text = "›"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
-                    }, LinearLayout.LayoutParams(dp(16), -2))
-                }, android.widget.GridLayout.LayoutParams().apply {
-                    width = 0
-                    columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
-                    setMargins(dp(4), dp(5), dp(4), dp(5))
-                })
-            }
-            body.addView(grid)
+            actionCards(listOf(
+                HomeAction("📋", "Le mie schede", "I tuoi programmi", col(R.color.primary)) { openPlans() },
+                HomeAction("🏋️", "Esercizi", "Scopri gli esercizi", col(R.color.warning)) { openMoves() },
+                HomeAction("👤", "Coach", "Il tuo personal trainer", col(R.color.ai)) { openCoach() },
+                HomeAction("⏱", "Tabata", "Allenamenti veloci", col(R.color.danger)) { openTabata() },
+                HomeAction("👟", "Passi", "Monitora i tuoi passi", col(R.color.info)) { openSteps() },
+                HomeAction("🛏", "Sonno", "Migliora il tuo riposo", col(R.color.ai)) { openSleep() }
+            ))
 
-            // --- Coach AI ---
-            fitSection("STRUMENTI FACOLTATIVI")
-            val aiOn = AiKeys.ready(this).isNotEmpty()
-            body.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                background = roundBg(if (isNight()) 0xFF2A2445.toInt() else 0xFFE9E2FF.toInt(), 18)
-                setPadding(dp(12), dp(12), dp(8), dp(12))
-                isClickable = true; isFocusable = true
-                contentDescription = if (aiOn) "Coach AI. Chiedi consigli e ricevi suggerimenti personalizzati"
-                    else "Attiva l'AI (facoltativa). Con la tua chiave gratuita: consigli e suggerimenti personalizzati"
-                setOnClickListener { aiSettings { refreshTop() } }
-                addView(FrameLayout(this@MainActivity).apply {
-                    background = roundBg(if (isNight()) 0xFF3B3263.toInt() else 0xFFFFFFFF.toInt(), 24)
-                    layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-                    addView(plainIcon("🤖", 30, if (isNight()) 0xFFA78BFA.toInt() else 0xFF7C3AED.toInt()).apply {
-                        layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER)
-                    })
-                })
-                addView(LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0)
-                    addView(TextView(this@MainActivity).apply {
-                        text = if (aiOn) "Coach AI" else "Attiva l'AI (facoltativa)"; textSize = 16.5f
-                        setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
-                    })
-                    addView(TextView(this@MainActivity).apply {
-                        text = if (aiOn) "Chiedi consigli e ricevi suggerimenti personalizzati"
-                            else "Con la tua chiave gratuita: consigli e suggerimenti personalizzati"
-                        textSize = 12.5f; setTextColor(col(R.color.muted))
-                    })
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(TextView(this@MainActivity).apply {
-                    text = "›"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
-                }, LinearLayout.LayoutParams(dp(20), -2))
-            })
+            sectionLabel(body, "STRUMENTI FACOLTATIVI")
+            aiCard("Coach AI", "Chiedi consigli e ricevi suggerimenti personalizzati", "consigli e suggerimenti personalizzati")
         }
 
         fun renderHealth() {
@@ -484,38 +491,48 @@ class MainActivity : AppCompatActivity() {
                     val taken = Meds.takenToday(this, m.id)
                     listRow(body, if (Meds.isLow(m)) "⚠️" else "💊", m.name + if (m.dose.isNotBlank()) " · ${m.dose}" else "",
                         "oggi $taken/${m.times.size} · prossima ${Meds.nextDose(m)}" + if (Meds.isLow(m)) " · scorta quasi finita" else "") {
-                        MaterialAlertDialogBuilder(this).setTitle(m.name).setItems(arrayOf("✅ Ho preso la dose", "Apri i farmaci")) { _, w -> if (w == 0) { Meds.markTaken(this, m.id); refreshTop() } else openMeds() }.show()
+                        MaterialAlertDialogBuilder(this).setIcon(dialogIcon("💊")).setTitle(m.name)
+                            .setItems(arrayOf("Ho preso la dose", "Apri i farmaci")) { _, w -> if (w == 0) { Meds.markTaken(this, m.id); refreshTop() } else openMeds() }.show()
                     }
                 }
             }
             sectionLabel(body, "SALUTE")
-            tiles(listOf(Triple("⚖️", "Peso e misure") { openBody() }, Triple("💊", "Farmaci") { openMeds() }, Triple("🩺", "Visite") { openVisits() },
-                Triple("🆘", "Emergenza") { openEmergency() }, Triple("📄", "Referto") { openReport() }))
+            actionCards(listOf(
+                HomeAction("⚖️", "Peso e misure", "Peso, pressione e altro", col(R.color.primary)) { openBody() },
+                HomeAction("💊", "Farmaci", "Dosi e promemoria", col(R.color.warning)) { openMeds() },
+                HomeAction("🩺", "Visite", "Prossime visite e promemoria", col(R.color.info)) { openVisits() },
+                HomeAction("🆘", "Emergenza", "Scheda per le emergenze", col(R.color.danger)) { openEmergency() },
+                HomeAction("📄", "Referto", "PDF da dare al medico", col(R.color.primary)) { openReport() }
+            ))
         }
 
         fun render() {
             body.removeAllViews()
             headerBox.removeAllViews()
-            headerBox.addView(if (homeTab == 1) fitnessHeader() else header(tabs[homeTab].second, "⚙️", { openSettings() }, back = false))
+            headerBox.addView(when (homeTab) {
+                0 -> homeHeader("🍽", "Cibo", "Diario, ricette e menu")
+                1 -> homeHeader("🏃", "Fitness", "Piccoli passi, grandi risultati")
+                else -> homeHeader("💓", "Salute", "Farmaci, visite e misure")
+            })
             when (homeTab) { 0 -> renderFood(); 1 -> renderFitness(); else -> renderHealth() }
             bar.removeAllViews()
             tabs.forEach { (icon, label, idx) ->
                 val on = idx == homeTab
-                val tint = if (on) fitAccent() else col(R.color.muted)
+                val tint = if (on) col(R.color.primary) else col(R.color.muted)
                 bar.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                    setPadding(dp(4), dp(6), dp(4), dp(5)); isClickable = true; isFocusable = true
-                    contentDescription = label
+                    setPadding(dp(4), dp(6), dp(4), dp(5)); minimumHeight = dp(Design.TOUCH_MIN)
+                    contentDescription = label; isSelected = on
+                    pressable(); setOnClickListener { if (homeTab != idx) { homeTab = idx; render() } }
                     addView(plainIcon(icon, 27, tint))
                     addView(TextView(this@MainActivity).apply {
-                        text = label; textSize = 12.5f; gravity = Gravity.CENTER; setTextColor(tint)
+                        text = label; textSize = Design.TEXT_CAPTION; gravity = Gravity.CENTER; setTextColor(tint)
                         if (on) setTypeface(typeface, android.graphics.Typeface.BOLD)
                     })
                     addView(View(this@MainActivity).apply {
-                        background = if (on) roundBg(fitAccent(), 2) else null
+                        background = if (on) roundBg(col(R.color.primary), 2) else null
                         layoutParams = LinearLayout.LayoutParams(dp(56), dp(3)).apply { topMargin = dp(4) }
                     })
-                    setOnClickListener { if (homeTab != idx) { homeTab = idx; render() } }
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
@@ -528,8 +545,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun addMealMenu() {
-        MaterialAlertDialogBuilder(this).setTitle("Aggiungi al diario")
-            .setItems(arrayOf("📸 Foto del pasto con AI", "🔍 Scansiona un prodotto", "✏️ A mano", "🕘 Mangiati di recente")) { _, w ->
+        MaterialAlertDialogBuilder(this).setIcon(dialogIcon("🍽")).setTitle("Aggiungi al diario")
+            .setItems(arrayOf("Foto del pasto con AI", "Scansiona un prodotto", "A mano", "Mangiati di recente")) { _, w ->
                 when (w) {
                     0 -> scanMealWithAI()
                     1 -> scanFoodBarcode()
@@ -547,7 +564,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- impostazioni ----------
-    private fun openSettings() {
+    fun openSettings() {
         openScreen("Impostazioni") { body, scr ->
             fun render() {
                 body.removeAllViews()
@@ -582,7 +599,7 @@ class MainActivity : AppCompatActivity() {
                 val r = text?.let { Backup.import(this, it) }
                 runOnUiThread {
                     if (r == null) toast("Questo file non contiene dati di Cibo e ricette")
-                    else { MaterialAlertDialogBuilder(this).setTitle("✓ Dati importati").setMessage("${r.entries} cibi nel diario, ${r.recipes} ricette, ${r.days} giorni di acqua, ${r.measures} misure, ${r.meds} farmaci, ${r.visits} visite, ${r.acts} allenamenti.").setPositiveButton("Ok", null).show(); refreshTop() }
+                    else { MaterialAlertDialogBuilder(this).setIcon(dialogIcon("✅")).setTitle("Dati importati").setMessage("${r.entries} cibi nel diario, ${r.recipes} ricette, ${r.days} giorni di acqua, ${r.measures} misure, ${r.meds} farmaci, ${r.visits} visite, ${r.acts} allenamenti.").setPositiveButton("Ok", null).show(); refreshTop() }
                 }
             }
         }
@@ -611,7 +628,7 @@ class MainActivity : AppCompatActivity() {
             i.action = null
             val lines = t.lines().map { it.trim().removePrefix("☐").removePrefix("-").removePrefix("•").trim() }.filter { it.isNotEmpty() }
             if (lines.isNotEmpty()) {
-                MaterialAlertDialogBuilder(this).setTitle("🛒 Aggiungere alla spesa?").setMessage(lines.take(15).joinToString("\n") + if (lines.size > 15) "\n…" else "")
+                MaterialAlertDialogBuilder(this).setIcon(dialogIcon("🛒")).setTitle("Aggiungere alla spesa?").setMessage(lines.take(15).joinToString("\n") + if (lines.size > 15) "\n…" else "")
                     .setPositiveButton("Aggiungi ${lines.size}") { _, _ -> val n = Plan.addToShopping(this, lines); toast("Aggiunte $n voci"); openShopping() }.setNegativeButton("No", null).show()
             }
             return
@@ -630,7 +647,7 @@ class MainActivity : AppCompatActivity() {
         const val GREEN = 0xFF16A34A.toInt()
         const val AMBER = 0xFFF59E0B.toInt()
         const val RED = 0xFFDC2626.toInt()
-        const val BLUE = 0xFF38BDF8.toInt()
+        const val BLUE = 0xFF0EA5E9.toInt()   // info/acqua (token)
     }
 }
 

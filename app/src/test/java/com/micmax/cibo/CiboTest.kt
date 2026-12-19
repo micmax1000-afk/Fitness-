@@ -224,6 +224,9 @@ class TrainingTest {
             cmds.filter { it.first.isUpperCase() && it.first !in setOf('O', 'R') }.forEach { (_, n) -> n.forEach { v -> assertTrue("$k $v", v in -0.5f..24.5f) } }
         }
         assertTrue(Icons.has("⚖️")); assertTrue(Icons.has("🏋️")); assertTrue(Icons.has("🏋️\u200D♀️")); assertTrue(Icons.has("2️⃣"))
+        // copertura 1.9.0: ogni chiave usata come icona in UI (e negli obiettivi del generatore) ha un disegno
+        Icons.USED.forEach { assertTrue("icona mancante: $it", Icons.has(it)) }
+        Moves.Goal.values().forEach { assertTrue("icona obiettivo mancante: ${it.emoji}", Icons.has(it.emoji)) }
         assertEquals("2", Icons.digit("2️⃣")); assertFalse(Icons.has("🫁"))
     }
 

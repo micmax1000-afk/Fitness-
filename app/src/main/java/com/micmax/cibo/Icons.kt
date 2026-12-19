@@ -13,7 +13,7 @@ object Icons {
     private const val IMPORT = "M12 3V15M7.5 10.5L12 15L16.5 10.5M4 15V20H20V15"
     private const val LOCK_BODY = "R5 10.5 14 10.5 2M8 10.5V7.5C8 5.3 9.8 3.5 12 3.5"
 
-    val PATHS: Map<String, String> = mapOf(
+    private val RAW: Map<String, String> = mapOf(
         // cibo
         "🍽" to "O12 12 6.5O12 12 3M3 4V9.5M3 9.5V20M1.5 4V8C1.5 9 2 9.5 3 9.5C4 9.5 4.5 9 4.5 8V4M21.5 4C19.5 5 19.5 10 21.5 11V20",
         "🍝" to "M3 12H21C21 17 17 20 12 20C7 20 3 17 3 12ZM9 9C9 7 11 6 11 4M13 9C13 7 15 6 15 4",
@@ -73,7 +73,25 @@ object Icons {
         "🔒" to "$LOCK_BODY C14.2 3.5 16 5.3 16 7.5V10.5",
         "🔓" to "$LOCK_BODY C13.8 3.5 15.3 4.7 15.8 6.3",
         "🔥" to "M12 21C8.1 21 5.5 18.4 5.5 15C5.5 10.5 10 9 10 3.5C13.5 5.5 15 8.5 14.5 11.5C15.5 11 16.3 10 16.5 8.5C18 10 18.5 12.5 18.5 15C18.5 18.4 15.9 21 12 21Z",
+        // aggiunte 1.9.0: prima cadevano in emoji vera (dialoghi, voce, aggiornamenti, respirazione)
+        "📸" to "R3 7 18 13.5 2.5O12 13.8 3.5M8.5 7L10 4.5H14L15.5 7O17.8 10.2 0.9",
+        "🕘" to "O12 12 8.5M12 7.5V12L15 14",
+        "🔊" to "M4 9.5V14.5H8L13 19V5L8 9.5ZM16 9.5C17.2 10.8 17.2 13.2 16 14.5M18.5 7C20.8 9.5 20.8 14.5 18.5 17",
+        "🔇" to "M4 9.5V14.5H8L13 19V5L8 9.5ZM16.5 9.5L21 14M21 9.5L16.5 14",
+        "😌" to "O12 12 8.5M8.3 10.5H8.31M15.7 10.5H15.71M8.5 15C10 16.5 14 16.5 15.5 15",
+        "⬆" to "M12 15V3M7.5 7.5L12 3L16.5 7.5M4 15V20H20V15",
+        "👍" to "M7 11V21M3.5 11H7V21H3.5ZM7 11L11 3.5C12.8 3.5 13.5 5 13 7L12.5 9H19C20 9 20.6 9.9 20.3 10.9L18.8 19C18.6 20.2 17.6 21 16.4 21H7",
+        // obiettivi del generatore schede
+        "🧘" to "O12 5.5 2.3M12 8V13M6.5 10.5C8.5 12 15.5 12 17.5 10.5M4 19.5C7 16.5 10 15.5 12 17.5C14 15.5 17 16.5 20 19.5M4 19.5H20",
+        "🤸" to "O6 18.5 2M8 17L12 11L17 8M12 11L9 5.5M17 8L20.5 10.5M12 11L16 14.5L15 20",
+        "💪" to "M5 21V13C5 10 7 8.5 9.5 8.5L11 5C11.5 3.5 13.5 3 14.8 4L17.5 6.5C19.5 8.3 19.3 11.5 17.5 13L14 16C12.5 17.3 11 18 9.5 18H5ZM5 13H2.5V21H5",
+        "🦵" to "M9 3H15L14.5 10L16 16.5C16.2 18 15.2 19.5 13.8 19.8L10.5 20.5V17L8.5 11Z",
+        "🌿" to "M5 19C5 11 10 5 20 4C19.5 14 14 19.5 6.5 19.5M5 19C7 14 11 9.5 16 6.5",
+        "🧍" to "O12 4.5 2.2M12 7.5V14M7.5 10.5H16.5M12 14L9 21M12 14L15 21",
     )
+
+    /** I disegni, con le chiavi normalizzate come in [key] (senza variation selector: «✏️» e «✏» sono la stessa icona). */
+    val PATHS: Map<String, String> = RAW.mapKeys { (k, _) -> k.replace("\uFE0F", "").trim() }
 
     /** Numeri dentro un cerchio (1️⃣, 2️⃣…): si scrivono, non si disegnano. */
     fun digit(e: String): String? = e.firstOrNull()?.takeIf { it.isDigit() && e.contains('⃣') }?.toString()
@@ -83,13 +101,28 @@ object Icons {
     fun has(e: String) = PATHS.containsKey(key(e)) || digit(e) != null
 
     /** Il colore che l'icona prende da sola (null = quello dell'app). */
+    /** Colori semantici dei token (valori leggibili in chiaro e scuro); null = blu primario dell'app. */
     fun tint(e: String): Int? = when (key(e)) {
-        "💧", "🥛", "🍼" -> 0xFF38BDF8.toInt()
-        "😴" -> 0xFF8B8CF6.toInt()
-        "⚠", "🔥", "🎂" -> 0xFFF59E0B.toInt()
-        "🆘", "❤", "💓", "🩸" -> 0xFFEF4444.toInt()
+        "💧", "🥛", "🍼" -> 0xFF0EA5E9.toInt()          // info/acqua
+        "😴", "🌙", "✨", "🤖" -> 0xFF8B5CF6.toInt()      // sonno e AI (viola)
+        "⚠", "🔥", "🎂" -> 0xFFF59E0B.toInt()            // warning
+        "🆘", "❤", "💓", "🩸" -> 0xFFEF4444.toInt()      // danger/salute
+        "✅" -> 0xFF22C55E.toInt()                        // success: il verde è solo per conferme
         else -> null
     }
+
+    /**
+     * Le chiavi usate come icona nell'interfaccia (righe, schede, dialoghi, pulsanti):
+     * il test di copertura fallisce se una di queste non ha un disegno in [PATHS].
+     * Quando si usa una nuova icona in UI, va aggiunta qui e disegnata sopra.
+     */
+    val USED: List<String> = listOf(
+        "🍽", "🍝", "🥐", "🍎", "📒", "💧", "🥛", "🍼", "🍳", "🛒", "🧮", "📅", "🔎", "🔍", "🌐",
+        "✏️", "📝", "📖", "👟", "😴", "🏋️", "📋", "⏱", "⌚", "🏅", "🏃", "🚶", "🌙", "🛏",
+        "🤖", "✨", "💬", "🎯", "⚖️", "💊", "🩺", "🆘", "📄", "❤", "💓", "🌡", "📏", "⚠️",
+        "⚙️", "🎨", "🔔", "🔕", "⏰", "🛡", "📥", "📤", "👤", "🎂", "✅", "🔒", "🔓", "🔥",
+        "📸", "🕘", "🔊", "🔇", "😌", "⬆️", "⬇️", "👍", "🧘", "🤸", "💪", "🦵", "🌿", "🧍", "❤️"
+    )
 
     /** Legge i comandi del disegno: per ogni pezzo (lettera, numeri). Senza Android, per provarlo nei test. */
     fun commands(d: String): List<Pair<Char, FloatArray>> {
