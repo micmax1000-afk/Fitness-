@@ -15,7 +15,7 @@ class HealthRationaleActivity : AppCompatActivity() {
                 "Li usa solo per mostrarti passi, sonno e allenamenti della settimana.\n\n" +
                 "I dati restano sul telefono: non vengono inviati a nessun server, non vengono scritti in Health Connect e puoi revocare " +
                 "l'accesso quando vuoi dalle impostazioni di Health Connect."
-            textSize = 17f; setTextColor(col(R.color.text)); setLineSpacing(0f, 1.15f)
+            textSize = Design.TEXT_TITLE; setTextColor(col(R.color.text)); setLineSpacing(0f, 1.15f)
             setPadding(dp(24), dp(32), dp(24), dp(24))
         }
         setContentView(ScrollView(this).apply { setBackgroundColor(col(R.color.bg)); addView(t) })

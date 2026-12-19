@@ -46,7 +46,7 @@ fun MainActivity.openAiSettings(done: () -> Unit = {}) {
             val key = field("Chiave (${p.keyHint})", AiKeys.key(this, p.id)).apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; typeface = android.graphics.Typeface.MONOSPACE
             }
-            val model = field("Modello", AiKeys.model(this, p)).apply { textSize = 13f }
+            val model = field("Modello", AiKeys.model(this, p)).apply { textSize = Design.TEXT_BODY }
             val status = TextView(this).apply { textSize = 12.5f; setPadding(0, dp(2), 0, dp(4)) }
             fun showStatus(text: String? = null, color: Int? = null) {
                 val has = key.text.toString().isNotBlank()
@@ -54,7 +54,7 @@ fun MainActivity.openAiSettings(done: () -> Unit = {}) {
                 status.setTextColor(color ?: col(R.color.muted))
             }
             showStatus()
-            card.addView(TextView(this).apply { text = p.label; textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
+            card.addView(TextView(this).apply { text = p.label; textSize = Design.TEXT_TITLE; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
             card.addView(TextView(this).apply { text = providerNote(p.id); textSize = 12.5f; setTextColor(col(R.color.muted)) })
             card.addView(status)
             card.addView(key)

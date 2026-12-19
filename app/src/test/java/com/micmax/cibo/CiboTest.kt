@@ -531,4 +531,20 @@ class TrainingTest {
         assertFalse(KeyCrypto.shouldMigrate("", canEncrypt = true))
         assertFalse(KeyCrypto.shouldMigrate(null, canEncrypt = true))
     }
+
+    @Test fun workoutNavigation() {
+        val sets = listOf(3, 2, 1)
+        // AVANTI: serie dopo serie, poi esercizio dopo, poi fine scheda
+        assertEquals(0 to 1, Fitness.nextPos(sets, 0, 0))
+        assertEquals(1 to 0, Fitness.nextPos(sets, 0, 2))
+        assertEquals(2 to 0, Fitness.nextPos(sets, 1, 1))
+        assertNull(Fitness.nextPos(sets, 2, 0))
+        assertNull(Fitness.nextPos(sets, 3, 0))
+        // INDIETRO: torna alla serie prima, anche a cavallo di esercizio; alla prima non si va
+        assertEquals(0 to 1, Fitness.prevPos(sets, 0, 2))
+        assertEquals(0 to 2, Fitness.prevPos(sets, 1, 0))
+        assertEquals(1 to 1, Fitness.prevPos(sets, 2, 0))
+        assertNull(Fitness.prevPos(sets, 0, 0))
+        assertNull(Fitness.prevPos(emptyList(), 0, 0))
+    }
 }

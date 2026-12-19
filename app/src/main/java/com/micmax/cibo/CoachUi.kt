@@ -283,7 +283,7 @@ fun MainActivity.openCoach() {
                 restDay && coachTweaks.isEmpty() -> "Oggi riposo"
                 else -> todayPlan.name.substringAfter("· ")
             }
-            card.addView(TextView(this).apply { text = title; textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
+            card.addView(TextView(this).apply { text = title; textSize = Design.TEXT_TITLE; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
             val notes = buildList {
                 if (CoachStore.trainedOn(this@openCoach, today)) add("✓ Oggi ti sei già allenato: bravo!")
                 if (sleepH != null && sleepH < 6) add("Hai dormito ${Hc.duration((sleepH * 60).toLong())}: oggi scheda più leggera.")
@@ -294,8 +294,8 @@ fun MainActivity.openCoach() {
             notes.forEach { n -> card.addView(TextView(this).apply { text = n; textSize = 13.5f; setTextColor(col(R.color.muted)); setPadding(0, dp(4), 0, 0) }) }
             if (ch != null && coachTweaks.isEmpty()) card.addView(primaryButton("▶ Inizia la sfida") { runChallenge(ch) })
             else if (!restDay || coachTweaks.isNotEmpty()) {
-                todayPlan.exercises.take(4).forEach { e -> card.addView(TextView(this).apply { text = "• ${e.name} — ${exLine(e)}"; textSize = 13f; setTextColor(col(R.color.text)) }) }
-                if (todayPlan.exercises.size > 4) card.addView(TextView(this).apply { text = "… e altri ${todayPlan.exercises.size - 4}"; textSize = 13f; setTextColor(col(R.color.muted)) })
+                todayPlan.exercises.take(4).forEach { e -> card.addView(TextView(this).apply { text = "• ${e.name} — ${exLine(e)}"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.text)) }) }
+                if (todayPlan.exercises.size > 4) card.addView(TextView(this).apply { text = "… e altri ${todayPlan.exercises.size - 4}"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.muted)) })
                 card.addView(primaryButton("▶ Inizia") { runPlan(todayPlan, coach = true) })
                 card.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                     text = "Cambia esercizi"; isAllCaps = false; setOnClickListener { coachSeed = System.currentTimeMillis(); render() }
@@ -393,7 +393,7 @@ fun MainActivity.coachSetup(cur: CoachPlan?, done: () -> Unit) {
     fun saveDraft() { val f = draftFields(); if (Drafts.dirty(draftOriginal, f)) Drafts.save(this, draftKey, f) else Drafts.clear(this, draftKey) }
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(4)) }
     lateinit var render: () -> Unit
-    fun label(t: String) = box.addView(TextView(this).apply { text = t; textSize = 12f; letterSpacing = 0.06f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.muted)); setPadding(0, dp(12), 0, dp(4)) })
+    fun label(t: String) = box.addView(TextView(this).apply { text = t; textSize = Design.TEXT_CAPTION; letterSpacing = 0.06f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.muted)); setPadding(0, dp(12), 0, dp(4)) })
     fun choices(items: List<String>, sel: Int, pick: (Int) -> Unit) = box.addView(android.widget.HorizontalScrollView(this).apply {
         isHorizontalScrollBarEnabled = false
         addView(LinearLayout(this@coachSetup).apply {
@@ -454,7 +454,7 @@ fun MainActivity.coachSetup(cur: CoachPlan?, done: () -> Unit) {
 /** A fine scheda: «Com'è andata?» Il coach alza o abbassa il livello. */
 fun MainActivity.coachFeedbackRow(parent: LinearLayout) {
     val p = CoachStore.plan(this) ?: return
-    parent.addView(TextView(this).apply { text = "Com'è andata?"; textSize = 15f; gravity = Gravity.CENTER; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); setPadding(0, dp(14), 0, dp(4)) })
+    parent.addView(TextView(this).apply { text = "Com'è andata?"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)); setPadding(0, dp(14), 0, dp(4)) })
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), 0, dp(8), 0) }
     listOf("Facile", "Giusta", "Difficile").forEachIndexed { i, t ->
         row.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
@@ -465,7 +465,7 @@ fun MainActivity.coachFeedbackRow(parent: LinearLayout) {
                 row.addView(TextView(this@coachFeedbackRow).apply {
                     text = when (i) { 0 -> "Bene! La prossima volta un po' più dura."; 2 -> "Ok, la prossima volta un po' più leggera."; else -> "Perfetto, continuiamo così." } +
                         if (Coach.level(np) != Coach.level(p)) " Nuovo livello: ${Moves.LEVELS[Coach.level(np)].lowercase()}." else ""
-                    textSize = 14f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
+                    textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
                 }, LinearLayout.LayoutParams(-1, -2))
             }
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
@@ -492,7 +492,7 @@ fun MainActivity.openCoachChat() {
             val mine = role == "user"
             val shown = if (mine) text else Coach.withoutPlan(text).ifBlank { "Ecco la scheda:" }
             body.addView(TextView(this).apply {
-                this.text = shown; textSize = 15f; setTextColor(if (mine) col(R.color.onaccent) else col(R.color.text)); setTextIsSelectable(true)
+                this.text = shown; textSize = Design.TEXT_BODY; setTextColor(if (mine) col(R.color.onaccent) else col(R.color.text)); setTextIsSelectable(true)
                 background = roundBg(if (mine) col(R.color.accent) else col(R.color.card), 16, if (mine) null else col(R.color.stroke)); setPadding(dp(14), dp(10), dp(14), dp(10))
                 layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = if (mine) Gravity.END else Gravity.START; setMargins(if (mine) dp(48) else 0, dp(4), if (mine) 0 else dp(48), dp(4)) }
             })
@@ -500,7 +500,7 @@ fun MainActivity.openCoachChat() {
                 body.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; background = roundBg(col(R.color.icbg), 16); setPadding(dp(12), dp(10), dp(12), dp(10))
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(2), 0, dp(8)) }
-                    addView(TextView(this@openCoachChat).apply { this.text = plan.name; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
+                    addView(TextView(this@openCoachChat).apply { this.text = plan.name; textSize = Design.TEXT_BODY; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
                     val inner = LinearLayout(this@openCoachChat).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
                     plan.exercises.forEach { e -> val m = Moves.find(e.name); moveRow(inner, m, e.name, exLine(e), onClick = m?.let { mm -> { showMove(mm) } }) }
                     addView(inner)
@@ -534,7 +534,7 @@ fun MainActivity.openCoachChat() {
             }
             scrollDown()
         }
-        val thinking = TextView(this).apply { text = "Il coach sta scrivendo…"; textSize = 13f; setTextColor(col(R.color.muted)); setPadding(dp(6), dp(6), dp(6), dp(6)) }
+        val thinking = TextView(this).apply { text = "Il coach sta scrivendo…"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.muted)); setPadding(dp(6), dp(6), dp(6), dp(6)) }
         send = { text ->
             val q = text.trim()
             if (q.isNotEmpty() && !busy) {
@@ -606,10 +606,10 @@ fun MainActivity.openChallenges() {
 
 private fun MainActivity.showChallenge(ch: ForTime) {
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(6), dp(20), dp(4)) }
-    box.addView(TextView(this).apply { text = ch.note + "\n${ch.rounds} giri di:"; textSize = 14f; setTextColor(col(R.color.text)); setPadding(0, 0, 0, dp(6)) })
+    box.addView(TextView(this).apply { text = ch.note + "\n${ch.rounds} giri di:"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.text)); setPadding(0, 0, 0, dp(6)) })
     ch.items.forEach { it -> moveRow(box, it.move, it.label(), it.move?.let { m -> m.how.substringBefore('.') + "." }, onClick = it.move?.let { m -> { showMove(m) } }) }
     val pb = CoachStore.best(this, ch.id)
-    if (pb > 0) box.addView(TextView(this).apply { text = "Il tuo record: ${Challenges.clock(pb)} (${CoachStore.tries(this@showChallenge, ch.id)} volte)"; textSize = 14f; setTextColor(col(R.color.accent)); setPadding(0, dp(8), 0, 0) })
+    if (pb > 0) box.addView(TextView(this).apply { text = "Il tuo record: ${Challenges.clock(pb)} (${CoachStore.tries(this@showChallenge, ch.id)} volte)"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.accent)); setPadding(0, dp(8), 0, 0) })
     MaterialAlertDialogBuilder(this).setIcon(dialogIcon("⏱")).setTitle(ch.name).setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton("▶ Via!") { _, _ -> runChallenge(ch) }.setNegativeButton("Chiudi", null).show()
 }
@@ -638,7 +638,7 @@ fun MainActivity.runChallenge(ch: ForTime) {
             body.addView(TextView(this).apply { text = Challenges.clock(ms); textSize = 52f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)) })
             body.addView(TextView(this).apply {
                 text = if (isNew) "🎉 Nuovo record personale!" else "Il tuo record resta ${Challenges.clock(CoachStore.best(this@runChallenge, ch.id))}"
-                textSize = 17f; gravity = Gravity.CENTER; setTextColor(if (isNew) col(R.color.accent) else col(R.color.muted)); setPadding(0, dp(4), 0, dp(8))
+                textSize = Design.TEXT_TITLE; gravity = Gravity.CENTER; setTextColor(if (isNew) col(R.color.accent) else col(R.color.muted)); setPadding(0, dp(4), 0, dp(8))
             })
             if (isNew) confetti()
             coachFeedbackRow(body)
@@ -650,13 +650,13 @@ fun MainActivity.runChallenge(ch: ForTime) {
             body.removeAllViews()
             val (round, item) = steps[i]
             body.addView(progressBar(i.toDouble() / steps.size, col(R.color.accent), 6))
-            body.addView(TextView(this).apply { text = "Giro $round di ${ch.rounds} · esercizio ${i % ch.items.size + 1} di ${ch.items.size}"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(0, dp(4), 0, 0) })
+            body.addView(TextView(this).apply { text = "Giro $round di ${ch.rounds} · esercizio ${i % ch.items.size + 1} di ${ch.items.size}"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(0, dp(4), 0, 0) })
             body.addView(clock); clock.text = Challenges.clock(elapsed())
-            body.addView(TextView(this).apply { text = item.label(); textSize = 26f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(dp(8), dp(4), dp(8), dp(4)) })
+            body.addView(TextView(this).apply { text = item.label(); textSize = Design.TEXT_HEADING; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(dp(8), dp(4), dp(8), dp(4)) })
             item.move?.let { m -> body.addView(moveView(m, 170).apply { setOnClickListener { showMove(m) } }) }
-            steps.getOrNull(i + 1)?.let { (r, nx) -> body.addView(TextView(this).apply { text = "Dopo: ${nx.label()}" + if (r != round) " (giro $r)" else ""; textSize = 14f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(0, dp(6), 0, 0) }) }
+            steps.getOrNull(i + 1)?.let { (r, nx) -> body.addView(TextView(this).apply { text = "Dopo: ${nx.label()}" + if (r != round) " (giro $r)" else ""; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(0, dp(6), 0, 0) }) }
             body.addView(MaterialButton(this).apply {
-                text = if (i == steps.lastIndex) "🏁 Fatto: finito!" else "✓ Fatto"; isAllCaps = false; textSize = 19f
+                text = if (i == steps.lastIndex) "🏁 Fatto: finito!" else "✓ Fatto"; isAllCaps = false; textSize = Design.TEXT_TITLE
                 layoutParams = LinearLayout.LayoutParams(-1, dp(72)).apply { setMargins(dp(12), dp(10), dp(12), dp(6)) }
                 setOnClickListener {
                     if (pausedAt > 0) return@setOnClickListener
@@ -672,10 +672,10 @@ fun MainActivity.runChallenge(ch: ForTime) {
                     render()
                 }
             })
-            CoachStore.best(this, ch.id).takeIf { it > 0 }?.let { pb -> body.addView(TextView(this).apply { text = "Record da battere: ${Challenges.clock(pb)}"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)) }) }
+            CoachStore.best(this, ch.id).takeIf { it > 0 }?.let { pb -> body.addView(TextView(this).apply { text = "Record da battere: ${Challenges.clock(pb)}"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)) }) }
         }
         // 3-2-1 e via: il cronometro parte dopo
-        body.addView(TextView(this).apply { text = "${ch.rounds} giri di: " + ch.items.joinToString(", ") { it.label() }; textSize = 15f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(dp(12), dp(24), dp(12), dp(12)) })
+        body.addView(TextView(this).apply { text = "${ch.rounds} giri di: " + ch.items.joinToString(", ") { it.label() }; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(dp(12), dp(24), dp(12), dp(12)) })
         val count = TextView(this).apply { textSize = 96f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.accent)); text = "3" }
         body.addView(count)
         say("${ch.name}. ${ch.rounds} giri. Pronti.")
@@ -710,11 +710,11 @@ fun MainActivity.aiProgramDialog(done: () -> Unit) {
     val box = form(TextView(this).apply {
         text = "L'AI prepara ${p.days} allenamenti a settimana per 4 settimane, da circa ${p.minutes} minuti, per «${Coach.GOALS[p.goal]?.first}». Tiene conto di attrezzi, spazio, test di forma" +
             (if (AiKeys.sendProfile(this@aiProgramDialog)) ", età e peso." else " (età e peso solo se li permetti nelle impostazioni della chat).")
-        textSize = 14f; setTextColor(col(R.color.text)); setPadding(0, 0, 0, dp(10))
+        textSize = Design.TEXT_BODY; setTextColor(col(R.color.text)); setPadding(0, 0, 0, dp(10))
     }, extra)
     draftHint(box, draft.restored)
     fun generate() {
-        val wait = MaterialAlertDialogBuilder(this).setTitle("Sto preparando il programma…").setMessage("Può volerci fino a un minuto.").setCancelable(false).show()
+        val wait = MaterialAlertDialogBuilder(this).setTitle("Sto preparando il programma…").setView(loadingView("Può volerci fino a un minuto.")).setCancelable(false).show()
         io.execute {
             val r = CoachAi.ask(this, listOf("user" to Coach.programRequest(p, extra.text.toString())), maxTokens = 6000)
             runOnUiThread {
@@ -748,15 +748,15 @@ fun MainActivity.openFitTest() {
     fun beep(long: Boolean = false) { runCatching { tone?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, if (long) 500 else 120) } }
     openScreen("Test di forma") { body, s ->
         lateinit var render: () -> Unit
-        fun title(t: String) = body.addView(TextView(this).apply { text = t; textSize = 22f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(dp(8), dp(10), dp(8), dp(4)) })
+        fun title(t: String) = body.addView(TextView(this).apply { text = t; textSize = Design.TEXT_HEADING; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.text)); setPadding(dp(8), dp(10), dp(8), dp(4)) })
         fun note(t: String) = body.addView(TextView(this).apply { text = t; textSize = 14.5f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)); setPadding(dp(10), dp(4), dp(10), dp(8)) })
-        fun big(t: String) = TextView(this).apply { text = t; textSize = 72f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.accent)) }
+        fun big(t: String) = TextView(this).apply { text = t; textSize = Design.TEXT_COUNTER; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(col(R.color.accent)) }
         /** Un minuto di ripetizioni: tocchi +1 a ognuna; alla fine si può correggere il numero. */
         fun minuteTest(name: String, moveId: String, hint: String, set: (Int) -> Unit) {
             var count = 0; var running = false
             title("${step}/3 · $name"); note(hint)
             Moves.byId(moveId)?.let { m -> body.addView(moveView(m, 150).apply { setOnClickListener { showMove(m) } }) }
-            val clock = TextView(this).apply { text = "1:00"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)) }
+            val clock = TextView(this).apply { text = "1:00"; textSize = Design.TEXT_HEADING; gravity = Gravity.CENTER; setTextColor(col(R.color.muted)) }
             val counter = big("0")
             body.addView(clock); body.addView(counter)
             val main = primaryButton("▶ Via (60 secondi)") {}
@@ -812,7 +812,7 @@ fun MainActivity.openFitTest() {
                     val lv = FitTest.levels(r, b)
                     title("Risultato")
                     body.addView(statRow(Triple("Flessioni", "$pushups", Moves.LEVELS[lv["upper"]!!].lowercase()), Triple("Squat", "$squats", Moves.LEVELS[lv["legs"]!!].lowercase()), Triple("Plank", Fitness.clock(plank), Moves.LEVELS[lv["core"]!!].lowercase())))
-                    body.addView(TextView(this).apply { text = "Livello generale: ${Moves.LEVELS[lv["overall"]!!]}"; textSize = 19f; gravity = Gravity.CENTER; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.accent)); setPadding(0, dp(12), 0, dp(4)) })
+                    body.addView(TextView(this).apply { text = "Livello generale: ${Moves.LEVELS[lv["overall"]!!]}"; textSize = Design.TEXT_TITLE; gravity = Gravity.CENTER; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.accent)); setPadding(0, dp(12), 0, dp(4)) })
                     prev?.let { FitTest.progress(it, r) }?.takeIf { it.isNotEmpty() }?.let { note("Rispetto all'ultima volta: " + it.joinToString(", ")) }
                     if (b.age == null) note("Con l'età in «Fabbisogno» il livello tiene conto anche di quella.")
                     body.addView(form(hr))

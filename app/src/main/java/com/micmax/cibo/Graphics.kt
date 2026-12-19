@@ -31,7 +31,7 @@ class IconView(c: Context, emoji: String, var color: Int) : View(c) {
         if (digit != null) {
             stroke.color = color; stroke.strokeWidth = 1.8f * k
             cv.drawCircle(width / 2f, height / 2f, 9f * k, stroke)
-            text.color = color; text.textSize = 11f * k
+            text.color = color; text.textSize = Design.TEXT_CAPTION * k
             cv.drawText(digit, width / 2f, height / 2f + 4f * k, text)
             return
         }
@@ -264,7 +264,7 @@ class BreathView(c: Context, private val onPhase: (inhale: Boolean) -> Unit) : V
         val max = minOf(width, height) / 2f - 6f; val r = max * (0.45f + 0.55f * e)
         cv.drawCircle(width / 2f, height / 2f, r, fill)
         ring.strokeWidth = 4f * resources.displayMetrics.density; cv.drawCircle(width / 2f, height / 2f, r, ring)
-        text.textSize = 22f * resources.displayMetrics.density
+        text.textSize = Design.TEXT_HEADING * resources.displayMetrics.density
         cv.drawText(if (inhale) "Inspira" else "Espira", width / 2f, height / 2f + text.textSize / 3, text)
         if (lastInhale != inhale) { lastInhale = inhale; onPhase(inhale) }
         if (running && isShown) postInvalidateOnAnimation()
