@@ -19,17 +19,18 @@ internal fun MainActivity.addUpdateSettings(body: LinearLayout) {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         background = roundBg(col(R.color.card), 16, col(R.color.stroke)); setPadding(dp(12), dp(10), dp(12), dp(10))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        minimumHeight = dp(Design.TOUCH_MIN)
     }
     val texts = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
     }
     texts.addView(TextView(this).apply {
-        text = "Avvisami delle nuove versioni"; textSize = 15.5f
+        text = "Avvisami delle nuove versioni"; textSize = Design.TEXT_TITLE
         setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD)
     })
     texts.addView(TextView(this).apply {
         text = "Controllo automatico ogni 12 ore, con notifica se c'è una versione nuova"
-        textSize = 12.5f; setTextColor(col(R.color.muted))
+        textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted))
     })
     row.addView(texts)
     row.addView(SwitchCompat(this).apply {

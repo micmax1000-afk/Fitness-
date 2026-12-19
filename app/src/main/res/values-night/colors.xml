@@ -7,6 +7,10 @@
     <color name="stroke">#FF2C3649</color>
     <color name="primary">#FF0B84E5</color>
     <color name="primary_dark">#FF0A6ED1</color>
+    <color name="primary_darker">#FF085FA8</color>
+    <!-- blu per testi piccoli su fondo chiaro/scuro: contrasto almeno 4,5:1 (1.11.0) -->
+    <color name="primary_text">#FF4DA3E8</color>
+    <color name="on_inverse_accent">#FF085FA8</color>
     <color name="onprimary">#FFFFFFFF</color>
     <!-- accent/onaccent/icbg: nomi storici, ora valgono il blu primario (più chiaro per testi/icone su fondo scuro) -->
     <color name="accent">#FF3598E8</color>

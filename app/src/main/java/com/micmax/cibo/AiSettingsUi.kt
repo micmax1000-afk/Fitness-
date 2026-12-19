@@ -33,7 +33,7 @@ fun MainActivity.openAiSettings(done: () -> Unit = {}) {
     // le chiavi NON vanno in bozza (restano nel loro archivio): se esci con modifiche non salvate, te lo chiedo
     var isDirty: () -> Boolean = { false }
     val scr = openScreen("Intelligenza artificiale") { body, _ ->
-        hintLabel(body, "L'AI è facoltativa: tutto il resto dell'app funziona anche senza. Incolla la chiave di uno o più servizi (hanno un piano gratuito). Si prova prima quello scelto; se non risponde o hai finito il limite, si passa al successivo.")
+        hintLabel(body, "L'AI è facoltativa: tutto il resto dell'app funziona anche senza. Incolla la chiave di uno o più servizi (hanno un piano gratuito). Si prova prima quello scelto; se non risponde o hai finito il limite, si passa al successivo. Le chiavi sono cifrate sul telefono e non vanno in backup né nell'esportazione dei dati.")
         var first = AiKeys.first(this)
         val fields = ArrayList<Triple<Coach.Provider, android.widget.EditText, android.widget.EditText>>()
 
@@ -94,7 +94,7 @@ fun MainActivity.openAiSettings(done: () -> Unit = {}) {
                         val r = CoachAi.test(p, k, m)
                         runOnUiThread {
                             b.isEnabled = true
-                            r.onSuccess { showStatus("✓ Funziona", GREEN) }.onFailure { e -> showStatus("✗ " + (e.message ?: "non risponde"), RED) }
+                            r.onSuccess { showStatus("✓ Funziona", col(R.color.success)) }.onFailure { e -> showStatus("✗ " + (e.message ?: "non risponde"), col(R.color.danger)) }
                         }
                     }
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })

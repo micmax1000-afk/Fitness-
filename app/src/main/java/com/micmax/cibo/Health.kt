@@ -274,12 +274,12 @@ class LineChartView(context: Context) : android.view.View(context) {
             if (bot > top) {
                 p.style = android.graphics.Paint.Style.FILL; p.color = (color1 and 0x00FFFFFF) or 0x1A000000
                 canvas.drawRect(pad, top, pad + w, bot, p)
-                p.color = textColor; p.textSize = 10 * d; p.textAlign = android.graphics.Paint.Align.RIGHT
+                p.color = textColor; p.textSize = 10 * resources.displayMetrics.scaledDensity; p.textAlign = android.graphics.Paint.Align.RIGHT
                 canvas.drawText(bandLabel, pad + w - 4 * d, top + 12 * d, p); p.textAlign = android.graphics.Paint.Align.LEFT
             }
         }
         p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = d; p.color = gridColor
-        p.textSize = 10 * d
+        p.textSize = 10 * resources.displayMetrics.scaledDensity
         for (i in 0..3) {
             val y = 8 * d + h * i / 3
             canvas.drawLine(pad, y, pad + w, y, p)
@@ -311,7 +311,7 @@ class LineChartView(context: Context) : android.view.View(context) {
         canvas.drawLine(x, 8 * d, x, 8 * d + h, p)
         p.style = android.graphics.Paint.Style.FILL; p.color = color1; canvas.drawCircle(x, y, 6 * d, p)
         val txt = fmt(series1[i]) + (series2?.getOrNull(i)?.let { "/" + fmt(it) } ?: "") + (if (unit.isNotBlank()) " $unit" else "") + (labels.getOrNull(i)?.let { " · $it" } ?: "")
-        p.textSize = 12 * d; p.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        p.textSize = 12 * resources.displayMetrics.scaledDensity; p.typeface = android.graphics.Typeface.DEFAULT_BOLD
         val tw = p.measureText(txt) + 16 * d
         val bx = (x - tw / 2).coerceIn(pad, (pad + w - tw).coerceAtLeast(pad)); val by = (y - 34 * d).let { if (it < 2 * d) y + 12 * d else it }
         p.color = 0xEE1D2A44.toInt(); canvas.drawRoundRect(bx, by, bx + tw, by + 22 * d, 11 * d, 11 * d, p)

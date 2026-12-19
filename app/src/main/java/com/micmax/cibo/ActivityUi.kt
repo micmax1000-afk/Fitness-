@@ -97,12 +97,11 @@ private fun MainActivity.openWatchApp(body: LinearLayout) {
 // ======================= Passi =======================
 
 fun MainActivity.openSteps() {
-    val sp = getSharedPreferences("cibo", android.content.Context.MODE_PRIVATE)
     openScreen("Passi") { body, scr ->
         fun render() {
             body.removeAllViews()
             val snap = Hc.cached(this)
-            val goal = sp.getInt("steps_goal", 8000)
+            val goal = Food.stepsGoal(this)
             val days = Hc.last(snap?.days.orEmpty(), 7)
             val today = Hc.today(snap)
             if (snap == null || days.none { it.steps > 0 }) {
@@ -122,16 +121,16 @@ fun MainActivity.openSteps() {
             days.forEach { d ->
                 val label = SimpleDateFormat("EEE d", Locale.ITALIAN).format(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(d.date)!!)
                 val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                line.addView(TextView(this).apply { text = label; textSize = 13f; setTextColor(col(R.color.muted)) }, LinearLayout.LayoutParams(dp(64), -2))
+                line.addView(TextView(this).apply { text = label; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)) }, LinearLayout.LayoutParams(dp(64), -2))
                 line.addView(progressBar(d.steps / max, if (d.steps >= goal) GREEN else col(R.color.accent)), LinearLayout.LayoutParams(0, dp(10), 1f))
-                line.addView(TextView(this).apply { text = String.format(Locale.ITALIAN, "%,d", d.steps); textSize = 13f; setTextColor(col(R.color.text)); gravity = Gravity.END }, LinearLayout.LayoutParams(dp(64), -2))
+                line.addView(TextView(this).apply { text = String.format(Locale.ITALIAN, "%,d", d.steps); textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.text)); gravity = Gravity.END }, LinearLayout.LayoutParams(dp(64), -2))
                 body.addView(line)
             }
             sectionLabel(body, "IMPOSTAZIONI")
             listRow(body, "🎯", "Obiettivo giornaliero", "${String.format(Locale.ITALIAN, "%,d", goal)} passi") {
                 val et = field("Passi al giorno", goal.toString(), number = true)
                 MaterialAlertDialogBuilder(this).setTitle("Obiettivo").setView(form(et)).setPositiveButton("Salva") { _, _ ->
-                    sp.edit().putInt("steps_goal", (et.text.toString().toIntOrNull() ?: goal).coerceIn(1000, 50000)).apply(); render()
+                    Food.setStepsGoal(this, et.text.toString().toIntOrNull() ?: goal); render()
                 }.setNegativeButton("Annulla", null).show()
             }
             listRow(body, "⌚", "Orologio e passi", "Ultima lettura ${Store.ago(snap.time)}") { openHcConnect() }

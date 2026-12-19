@@ -56,7 +56,7 @@ class MainActivity : AppCompatActivity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(TextView(this@MainActivity).apply {
                 text = "Annulla"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER
-                setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.primary))
+                setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.on_inverse_accent))
                 setPadding(dp(14), dp(10), dp(14), dp(10)); minimumHeight = dp(Design.TOUCH_MIN)
                 contentDescription = "Annulla: $message"
                 pressable(Design.RADIUS_PILL)
@@ -331,7 +331,8 @@ class MainActivity : AppCompatActivity() {
                     text = label; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER; setTextColor(col(R.color.text))
                 })
                 addView(TextView(this@MainActivity).apply {
-                    text = "Obiettivo: $goal"; textSize = Design.TEXT_CAPTION; gravity = Gravity.CENTER; setTextColor(color)
+                    text = "Obiettivo: $goal"; textSize = Design.TEXT_CAPTION; gravity = Gravity.CENTER; setTextColor(col(R.color.text))
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
                     background = roundBg((color and 0x00FFFFFF) or 0x24000000, Design.RADIUS_PILL)
                     setPadding(dp(7), dp(4), dp(7), dp(4))
                     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) }
@@ -363,12 +364,12 @@ class MainActivity : AppCompatActivity() {
                     addView(LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, 0, 0)
                         addView(TextView(this@MainActivity).apply {
-                            text = a.title; textSize = Design.TEXT_BODY; maxLines = 1
+                            text = a.title; textSize = Design.TEXT_BODY; maxLines = 2
                             ellipsize = android.text.TextUtils.TruncateAt.END
                             setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
                         })
                         addView(TextView(this@MainActivity).apply {
-                            text = a.sub; textSize = Design.TEXT_CAPTION; maxLines = 2
+                            text = a.sub; textSize = Design.TEXT_CAPTION; maxLines = 3
                             ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(col(R.color.muted))
                         })
                     }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -446,7 +447,7 @@ class MainActivity : AppCompatActivity() {
             val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             btns.addView(TextView(this).apply {
                 text = "Acqua +${Food.glass(this@MainActivity)} ml"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER
-                setTextColor(col(R.color.primary)); setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(col(R.color.primary_text)); setTypeface(typeface, android.graphics.Typeface.BOLD)
                 background = roundBg(col(R.color.card), Design.RADIUS_CARD, col(R.color.stroke))
                 setPadding(dp(10), dp(10), dp(10), dp(10)); minimumHeight = dp(Design.TOUCH_MIN)
                 contentDescription = "Aggiungi un bicchiere d'acqua: ${Food.glass(this@MainActivity)} ml"
@@ -488,7 +489,7 @@ class MainActivity : AppCompatActivity() {
         fun renderFitness() {
             val snap = Hc.cached(this)
             val steps = Hc.today(snap)?.steps ?: 0L
-            val stepGoal = getSharedPreferences("cibo", MODE_PRIVATE).getInt("steps_goal", 8000)
+            val stepGoal = Food.stepsGoal(this)
             val n = Fitness.weekCount(Fitness.allTimes(this))
             val wgoal = Fitness.weeklyGoal(this).coerceAtLeast(1)
             val night = Hc.lastNight(snap)
@@ -503,8 +504,8 @@ class MainActivity : AppCompatActivity() {
                     if (stepGoal > 0) steps.toDouble() / stepGoal else 0.0, col(R.color.primary)) { openSteps() },
                 summaryRing("🏋️", "$n", "Allenamenti", "$wgoal",
                     n.toDouble() / wgoal, col(R.color.warning)) { openTrain() },
-                summaryRing("🌙", sleepMin?.let { Hc.duration(it) } ?: "—", "Sonno", "8h",
-                    (sleepMin ?: 0L) / 480.0, col(R.color.ai)) { openSleep() }
+                summaryRing("🌙", sleepMin?.let { Hc.duration(it) } ?: "—", "Sonno", Food.sleepGoalLabel(Food.sleepGoalMin(this)),
+                    (sleepMin ?: 0L).toDouble() / Food.sleepGoalMin(this), col(R.color.ai)) { openSleep() }
             )))
             body.addView(summary)
 
@@ -528,7 +529,8 @@ class MainActivity : AppCompatActivity() {
                 HomeAction("⏱", "Tabata", "Allenamenti veloci", col(R.color.danger)) { openTabata() },
                 HomeAction("👟", "Passi", "Monitora i tuoi passi", col(R.color.info)) { openSteps() },
                 HomeAction("🛏", "Sonno", "Migliora il tuo riposo", col(R.color.ai)) { openSleep() },
-                HomeAction("🏅", "Tutto l'allenamento", "Contro il tempo, generatore, storico e obiettivo", col(R.color.primary)) { openTrain() }
+                HomeAction("🏅", "Tutto l'allenamento", "Contro il tempo, generatore, storico e obiettivo", col(R.color.primary)) { openTrain() },
+                HomeAction("📈", "Progressi", "Peso, passi, sonno e allenamenti insieme", col(R.color.success)) { openProgress() }
             ))
 
             sectionLabel(body, "STRUMENTI FACOLTATIVI")
@@ -554,7 +556,8 @@ class MainActivity : AppCompatActivity() {
                 HomeAction("💊", "Farmaci", "Dosi e promemoria", col(R.color.warning)) { openMeds() },
                 HomeAction("🩺", "Visite", "Prossime visite e promemoria", col(R.color.info)) { openVisits() },
                 HomeAction("🆘", "Emergenza", "Scheda per le emergenze", col(R.color.danger)) { openEmergency() },
-                HomeAction("📄", "Referto", "PDF da dare al medico", col(R.color.primary)) { openReport() }
+                HomeAction("📄", "Referto", "PDF da dare al medico", col(R.color.primary)) { openReport() },
+                HomeAction("📈", "Progressi", "Peso, passi, sonno e allenamenti insieme", col(R.color.success)) { openProgress() }
             ))
         }
 
@@ -570,7 +573,7 @@ class MainActivity : AppCompatActivity() {
             bar.removeAllViews()
             tabs.forEach { (icon, label, idx) ->
                 val on = idx == homeTab
-                val tint = if (on) col(R.color.primary) else col(R.color.muted)
+                val tint = if (on) col(R.color.primary_text) else col(R.color.muted)
                 bar.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                     setPadding(dp(4), dp(6), dp(4), dp(5)); minimumHeight = dp(Design.TOUCH_MIN)
@@ -616,6 +619,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- impostazioni ----------
+    // 1.11.0: riordinate per area, con tutti gli obiettivi in un posto solo.
+    // Gli obiettivi restano modificabili anche nelle loro schermate (Passi, Acqua,
+    // Tutto l'allenamento, Fabbisogno): qui si scrivono le stesse chiavi di sempre.
     fun openSettings() {
         openScreen("Impostazioni") { body, scr ->
             fun render() {
@@ -624,17 +630,47 @@ class MainActivity : AppCompatActivity() {
                 listRow(body, "🎨", "Tema", listOf("Come il telefono", "Chiaro", "Scuro")[themeChoice()]) {
                     MaterialAlertDialogBuilder(this).setTitle("Tema").setSingleChoiceItems(arrayOf("Come il telefono", "Chiaro", "Scuro"), themeChoice()) { dl, w -> dl.dismiss(); setThemeChoice(w) }.show()
                 }
-                sectionLabel(body, "INTELLIGENZA ARTIFICIALE")
-                listRow(body, "✨", "Chiavi, servizi e risposte", aiStatusLine()) { aiSettings { refreshTop() } }
-                sectionLabel(body, "IL MIO CORPO")
-                listRow(body, "🧮", "Fabbisogno di calorie", Food.targets(this)?.let { "${it.kcal} kcal al giorno" } ?: "Inserisci sesso, età, altezza e peso") { openCalculator() }
+                sectionLabel(body, "OBIETTIVI")
+                val stepGoal = Food.stepsGoal(this)
+                listRow(body, "👟", "Passi al giorno", "${String.format(Locale.ITALIAN, "%,d", stepGoal)} passi") {
+                    val et = field("Passi al giorno", stepGoal.toString(), number = true)
+                    MaterialAlertDialogBuilder(this).setTitle("Obiettivo passi").setView(form(et)).setPositiveButton("Salva") { _, _ ->
+                        Food.setStepsGoal(this, et.text.toString().toIntOrNull() ?: stepGoal); render()
+                    }.setNegativeButton("Annulla", null).show()
+                }
+                val wGoal = Fitness.weeklyGoal(this)
+                listRow(body, "🏋️", "Allenamenti a settimana", "$wGoal a settimana") {
+                    MaterialAlertDialogBuilder(this).setTitle("Allenamenti a settimana")
+                        .setSingleChoiceItems((1..7).map { "$it" }.toTypedArray(), (wGoal - 1).coerceIn(0, 6)) { dl, i ->
+                            dl.dismiss(); Fitness.setWeeklyGoal(this, i + 1); render()
+                        }.show()
+                }
+                val sleepGoal = Food.sleepGoalMin(this)
+                listRow(body, "🌙", "Sonno a notte", "${Food.sleepGoalLabel(sleepGoal)} (consigliate 7–9 ore)") {
+                    val choices = listOf(360, 390, 420, 450, 480, 510, 540, 570, 600)
+                    MaterialAlertDialogBuilder(this).setTitle("Obiettivo sonno")
+                        .setSingleChoiceItems(choices.map { Food.sleepGoalLabel(it) }.toTypedArray(), choices.indexOf(sleepGoal).coerceAtLeast(0)) { dl, i ->
+                            dl.dismiss(); Food.setSleepGoalMin(this, choices[i]); render()
+                        }.show()
+                }
+                val waterGoal = Food.waterGoal(this)
+                listRow(body, "💧", "Acqua al giorno", "$waterGoal ml" + (Food.profile(this).weightKg.takeIf { it > 0 }?.let { " · consigliato ${Nutrition.waterGoalMl(it)} ml per il tuo peso" } ?: "")) {
+                    val et = field("Millilitri al giorno", waterGoal.toString(), number = true)
+                    MaterialAlertDialogBuilder(this).setTitle("Obiettivo acqua").setView(form(et)).setPositiveButton("Salva") { _, _ ->
+                        Food.setWaterGoal(this, (Calc.num(et.text.toString())?.toInt() ?: waterGoal).coerceIn(500, 6000)); render()
+                    }.setNegativeButton("Annulla", null).show()
+                }
+                listRow(body, "🧮", "Fabbisogno di calorie", Food.targets(this)?.let { "${it.kcal} kcal al giorno · tocca per ricalcolarlo" } ?: "Inserisci sesso, età, altezza e peso") { openCalculator() }
+                sectionLabel(body, "PROMEMORIA")
                 val rems = sortedReminders(Reminders.load(this), System.currentTimeMillis())
                 listRow(body, "🔔", "Promemoria attivi", if (rems.isEmpty()) "Nessuno: nascono da farmaci, visite, acqua e sonno"
                     else "${rems.size} attivi · prossimo: ${rems.first().text} (${reminderWhen(rems.first())})") { openReminders() }
-                listRow(body, "🛡", "Allergeni da evitare", Food.avoid(this).takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "Li segnalo quando scansioni un prodotto") { avoidDialog { render() } }
+                sectionLabel(body, "INTELLIGENZA ARTIFICIALE")
+                listRow(body, "✨", "Chiavi, servizi e risposte", aiStatusLine()) { aiSettings { refreshTop() } }
                 sectionLabel(body, "I MIEI DATI")
+                listRow(body, "🛡", "Allergeni da evitare", Food.avoid(this).takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "Li segnalo quando scansioni un prodotto") { avoidDialog { render() } }
                 listRow(body, "📥", "Importa da Web Launcher o da un file", "Diario, ricette, peso, farmaci, visite, allenamenti: niente si cancella, i dati si uniscono") { importData() }
-                listRow(body, "📤", "Esporta i miei dati", "Un file con tutto: per una copia o per cambiare telefono") {
+                listRow(body, "📤", "Esporta i miei dati", "Un file con tutto: per una copia o per cambiare telefono (senza le chiavi AI)") {
                     shareFile("cibo-e-ricette.json", "application/json", Backup.export(this), "Esporta i dati")
                 }
                 addUpdateSettings(body)
