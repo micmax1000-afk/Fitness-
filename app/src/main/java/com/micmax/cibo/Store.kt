@@ -48,6 +48,14 @@ object Food {
     fun waterDays(c: Context): Map<String, Int> = prefs(c).all.filterKeys { it.startsWith("water_2") }.mapKeys { it.key.removePrefix("water_") }.mapNotNull { (k, v) -> (v as? Int)?.let { k to it } }.toMap()
     fun waterGoal(c: Context) = prefs(c).getInt("water_goal", 2000)
     fun setWaterGoal(c: Context, ml: Int) = prefs(c).edit().putInt("water_goal", ml).apply()
+    // ----- obiettivi di passi e sonno (stesse chiavi di sempre; il sonno nasce in 1.11.0 con 8 ore) -----
+    fun stepsGoal(c: Context) = prefs(c).getInt("steps_goal", 8000)
+    fun setStepsGoal(c: Context, n: Int) = prefs(c).edit().putInt("steps_goal", n.coerceIn(1000, 50000)).apply()
+    fun sleepGoalMin(c: Context) = prefs(c).getInt("sleep_goal_min", 480).coerceIn(360, 600)
+    fun setSleepGoalMin(c: Context, min: Int) = prefs(c).edit().putInt("sleep_goal_min", min.coerceIn(360, 600)).apply()
+    /** «8h» oppure «7h30»: l'obiettivo del sonno in breve, per pillole e righe. */
+    fun sleepGoalLabel(min: Int) = if (min % 60 == 0) "${min / 60}h" else "${min / 60}h${"%02d".format(min % 60)}"
+
     fun glass(c: Context) = prefs(c).getInt("glass", 250)
     fun setGlass(c: Context, ml: Int) = prefs(c).edit().putInt("glass", ml).apply()
 

@@ -44,7 +44,7 @@ fun Context.gradBg(from: Int, to: Int, radiusDp: Int = Design.RADIUS_CARD) =
 
 /** Sfondo del pulsante primario: sfumatura blu dei token, uguale in chiaro e scuro. */
 fun Context.primaryBg(radiusDp: Int = Design.RADIUS_CARD): Drawable =
-    gradBg(col(R.color.primary), col(R.color.primary_dark), radiusDp)
+    gradBg(col(R.color.primary_dark), col(R.color.primary_darker), radiusDp)
 
 /**
  * Feedback visibile di pressione: ripple sopra lo sfondo già impostato, ritagliato con lo stesso raggio.
@@ -164,9 +164,9 @@ fun Context.statRow(vararg tiles: Triple<String, String, String?>): View = Linea
         addView(LinearLayout(this@statRow).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(6), dp(10), dp(6), dp(10))
             background = roundBg(col(R.color.card), Design.RADIUS_CARD, col(R.color.stroke))
-            addView(TextView(this@statRow).apply { text = label; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); gravity = Gravity.CENTER })
-            addView(TextView(this@statRow).apply { text = value; textSize = Design.TEXT_HEADING; setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER })
-            if (sub != null) addView(TextView(this@statRow).apply { text = sub; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); gravity = Gravity.CENTER })
+            addView(TextView(this@statRow).apply { text = label; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); gravity = Gravity.CENTER; maxLines = 2 })
+            addView(TextView(this@statRow).apply { text = value; textSize = Design.TEXT_HEADING; setTextColor(col(R.color.text)); setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; maxLines = 2 })
+            if (sub != null) addView(TextView(this@statRow).apply { text = sub; textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted)); gravity = Gravity.CENTER; maxLines = 3 })
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
     }
 }

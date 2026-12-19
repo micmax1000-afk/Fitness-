@@ -3,19 +3,23 @@
     <color name="bg">#FFF4F6FB</color>
     <color name="card">#FFFFFFFF</color>
     <color name="text">#FF1D2A44</color>
-    <color name="muted">#FF5B6B87</color>
+    <color name="muted">#FF54637E</color>
     <color name="stroke">#FFD5DCEB</color>
     <color name="primary">#FF0B84E5</color>
     <color name="primary_dark">#FF0A6ED1</color>
+    <color name="primary_darker">#FF085FA8</color>
+    <!-- blu per testi piccoli su fondo chiaro/scuro: contrasto almeno 4,5:1 (1.11.0) -->
+    <color name="primary_text">#FF0A6ED1</color>
+    <color name="on_inverse_accent">#FF7CC4F5</color>
     <color name="onprimary">#FFFFFFFF</color>
     <!-- accent/onaccent/icbg: nomi storici, ora valgono il blu primario -->
     <color name="accent">#FF0B84E5</color>
     <color name="onaccent">#FFFFFFFF</color>
     <color name="icbg">#FFE3F0FD</color>
-    <color name="success">#FF16A34A</color>
-    <color name="warning">#FFD97706</color>
+    <color name="success">#FF15803D</color>
+    <color name="warning">#FFB45309</color>
     <color name="danger">#FFDC2626</color>
-    <color name="info">#FF0EA5E9</color>
+    <color name="info">#FF0369A1</color>
     <color name="ai">#FF7C3AED</color>
     <color name="ai_bg">#FFE9E2FF</color>
     <color name="track">#FFE7ECF5</color>

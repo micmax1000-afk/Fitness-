@@ -63,13 +63,32 @@ object CoachStore {
 
 /**
  * Le chiavi dei servizi AI: stanno in un archivio a parte, escluso dal backup di Android (vedi backup_rules)
- * e dal file «Esporta i miei dati». Non escono dal telefono se non verso il servizio scelto.
+ * e dal file «Esporta i miei dati», e dal file delle bozze. Dal 1.11.0 sono cifrate a riposo con
+ * Android Keystore (AES/GCM, vedi KeyCrypto): nelle preferenze resta solo il testo cifrato.
+ * Le chiavi salvate in chiaro dalle versioni precedenti si migrano da sole alla prima lettura,
+ * solo dopo aver verificato che il valore cifrato si rilegge uguale; se Keystore non è disponibile
+ * restano in chiaro come prima, senza perdersi. Non escono dal telefono se non verso il servizio scelto.
  */
 object AiKeys {
     private fun prefs(c: Context) = c.getSharedPreferences("coach_keys", Context.MODE_PRIVATE)
-    fun key(c: Context, id: String) = prefs(c).getString("key_$id", "").orEmpty()
+
+    fun key(c: Context, id: String): String {
+        val stored = prefs(c).getString("key_$id", "").orEmpty()
+        return AiKeyStore.decode(stored) { plain ->
+            // migrazione automatica dal vecchio formato in chiaro, con verifica prima di sostituire
+            synchronized(this) {
+                val now = prefs(c).getString("key_$id", "").orEmpty()
+                if (now == plain && KeyCrypto.shouldMigrate(now, canEncrypt = true)) {
+                    val enc = AiKeyStore.encodeForSave(plain)
+                    if (KeyCrypto.kind(enc) == KeyCrypto.Kind.ENCRYPTED) prefs(c).edit().putString("key_$id", enc).apply()
+                }
+            }
+        }
+    }
+
     fun model(c: Context, p: Coach.Provider) = prefs(c).getString("model_${p.id}", null)?.takeIf { it.isNotBlank() } ?: p.model
-    fun save(c: Context, id: String, key: String, model: String) = prefs(c).edit().putString("key_$id", key.trim()).putString("model_$id", model.trim()).apply()
+    fun save(c: Context, id: String, key: String, model: String) =
+        prefs(c).edit().putString("key_$id", AiKeyStore.encodeForSave(key)).putString("model_$id", model.trim()).apply()
     /** Ordine in cui provarli: prima quello scelto, poi gli altri che hanno una chiave. */
     fun first(c: Context) = prefs(c).getString("first", "groq") ?: "groq"
     fun setFirst(c: Context, id: String) = prefs(c).edit().putString("first", id).apply()
@@ -531,7 +550,7 @@ fun MainActivity.openCoachChat() {
                             r.onSuccess { a -> chat += "assistant" to a; bubble("assistant", a) }
                                 .onFailure { e ->
                                     chat.removeLastOrNull()
-                                    body.addView(TextView(this).apply { this.text = "Non sono riuscito a chiedere al coach.\n${e.message}"; textSize = 13.5f; setTextColor(RED); setPadding(dp(6), dp(6), dp(6), dp(2)) })
+                                    body.addView(TextView(this).apply { this.text = "Non sono riuscito a chiedere al coach.\n${e.message}"; textSize = Design.TEXT_BODY; setTextColor(col(R.color.danger)); setPadding(dp(6), dp(6), dp(6), dp(2)) })
                                     body.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                                         this.text = "Riprova"; isAllCaps = false
                                         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(6), 0, 0, dp(8)) }

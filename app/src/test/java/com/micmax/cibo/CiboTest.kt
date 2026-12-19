@@ -449,4 +449,86 @@ class TrainingTest {
         assertEquals(Coach.styleLimit(2), Coach.styleLimit(99))
         assertEquals(Coach.styleLimit(0), Coach.styleLimit(-3))
     }
+
+    // ---------- Progressi (1.11.0): conti su dati esistenti ----------
+    @Test fun progressAverages() {
+        val day = 86_400_000L
+        val now = java.util.Calendar.getInstance().apply { set(2026, 11, 19, 12, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+        val entries = listOf(
+            FoodEntry("a", now, "pranzo", "Pasta", 600.0, 0.0, 0.0, 0.0),
+            FoodEntry("b", now - day, "cena", "Pizza", 900.0, 0.0, 0.0, 0.0),
+            FoodEntry("c", now - 20 * day, "cena", "Vecchio", 3000.0, 0.0, 0.0, 0.0))
+        val kcal = ProgressCalc.kcalAverage(entries, now)!!
+        assertEquals(750.0, kcal.first, 0.01); assertEquals(2, kcal.second)
+        assertEquals(7, ProgressCalc.kcalPerDay(entries, now).size)
+        assertNull(ProgressCalc.kcalAverage(emptyList(), now))
+        val water = mapOf(Food.dayKey(now) to 1500, Food.dayKey(now - day) to 2000, "2020-01-01" to 5000)
+        val w = ProgressCalc.waterAverage(water, now)!!
+        assertEquals(1750.0, w.first, 0.01); assertEquals(2, w.second)
+        assertNull(ProgressCalc.waterAverage(emptyMap(), now))
+    }
+
+    @Test fun progressWeightAndSleep() {
+        val day = 86_400_000L; val now = 1_800_000_000_000L
+        val measures = listOf(
+            Measure("1", "peso", 70.0, null, now - 60 * day),
+            Measure("2", "peso", 68.0, null, now - 10 * day),
+            Measure("3", "peso", 67.5, null, now),
+            Measure("4", "pressione", 120.0, 80.0, now))
+        val w = ProgressCalc.weightSummary(measures)!!
+        assertEquals(67.5, w.first, 0.01); assertEquals(-0.5, w.second, 0.01); assertEquals(3, w.third)
+        assertNull(ProgressCalc.weightSummary(emptyList()))
+        // sonno: l'orologio vince, altrimenti le ore a mano
+        val hc = listOf(Hc.Day("2026-12-18", sleepMin = 420), Hc.Day("2026-12-19", sleepMin = 480))
+        assertEquals(listOf(7.0, 8.0), ProgressCalc.sleepHours(hc, listOf(Measure("s", "sonno", 6.0, null, now))))
+        assertEquals(listOf(6.0), ProgressCalc.sleepHours(emptyList(), listOf(Measure("s", "sonno", 6.0, null, now))))
+        assertTrue(ProgressCalc.sleepHours(emptyList(), emptyList()).isEmpty())
+        assertEquals(8000.0, ProgressCalc.stepsAverage(listOf(Hc.Day("a", steps = 0), Hc.Day("b", steps = 8000)))!!, 0.01)
+        assertNull(ProgressCalc.stepsAverage(emptyList()))
+    }
+
+    @Test fun progressWorkoutsAndEmpty() {
+        val day = 86_400_000L; val now = 1_800_000_000_000L
+        val times = listOf(now, now - 10 * day, now - 40 * day)
+        assertEquals(2, ProgressCalc.workoutsIn(times, now))
+        val acts = listOf(Act("a", "manual", "Corsa", now, 30), Act("b", "manual", "Vecchia", now - 40 * day, 90))
+        val watch = listOf(Hc.Exercise(now, now + 20 * 60_000L, "Corsa", ""))
+        assertEquals(50, ProgressCalc.workoutMinutes(acts, watch, now))
+        assertTrue(ProgressCalc.isEmpty(emptyList(), emptyMap(), emptyList(), emptyList(), emptyList()))
+        assertFalse(ProgressCalc.isEmpty(emptyList(), emptyMap(), emptyList(), listOf(now), emptyList()))
+        assertEquals("8h", Food.sleepGoalLabel(480)); assertEquals("7h30", Food.sleepGoalLabel(450))
+    }
+
+    // ---------- Chiavi AI cifrate (1.11.0): formato e migrazione ----------
+    @Test fun keyCryptoFormatAndRoundTrip() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val stored = KeyCrypto.encryptWith(key, "chiave-di-prova")!!
+        assertTrue(stored.startsWith(KeyCrypto.PREFIX))
+        assertFalse(stored.contains("chiave-di-prova"))
+        assertEquals(KeyCrypto.Kind.ENCRYPTED, KeyCrypto.kind(stored))
+        assertEquals("chiave-di-prova", KeyCrypto.decryptWith(key, stored))
+        // ogni cifratura usa un IV nuovo: due valori salvati non sono uguali
+        assertFalse(stored == KeyCrypto.encryptWith(key, "chiave-di-prova"))
+        // chiave diversa: non si apre, niente eccezioni
+        val other = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        assertNull(KeyCrypto.decryptWith(other, stored))
+        // formato rotto o in chiaro: non è cifrato
+        assertNull(KeyCrypto.parse("enc1:non-base64!:x"))
+        assertNull(KeyCrypto.parse("chiave-in-chiaro"))
+        assertEquals(KeyCrypto.Kind.PLAIN, KeyCrypto.kind("chiave-in-chiaro"))
+        assertEquals(KeyCrypto.Kind.PLAIN, KeyCrypto.kind("enc1:solo-un-pezzo"))
+        assertEquals(KeyCrypto.Kind.EMPTY, KeyCrypto.kind(""))
+        assertEquals(KeyCrypto.Kind.EMPTY, KeyCrypto.kind(null))
+    }
+
+    @Test fun keyCryptoMigrationDecision() {
+        // in chiaro + cifratura possibile: si migra; senza cifratura resta in chiaro (non si perde)
+        assertTrue(KeyCrypto.shouldMigrate("chiave-vecchia", canEncrypt = true))
+        assertFalse(KeyCrypto.shouldMigrate("chiave-vecchia", canEncrypt = false))
+        // già cifrata o vuota: niente da fare
+        val key = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        assertFalse(KeyCrypto.shouldMigrate(KeyCrypto.encryptWith(key, "x"), canEncrypt = true))
+        assertFalse(KeyCrypto.shouldMigrate("", canEncrypt = true))
+        assertFalse(KeyCrypto.shouldMigrate(null, canEncrypt = true))
+    }
 }

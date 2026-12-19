@@ -52,7 +52,7 @@ AQ=$(adb logcat -d -s CIBO_SELFTEST:* | grep -o 'ACQUA.*' | tail -1)
 echo "Acqua: $AQ"
 [ "$AQ" = "ACQUA accesi=5 ririaccesi=5 spenti=0" ] || { echo "::error::I promemoria per bere non tornano ($AQ)"; exit 1; }
 
-for a in homefitness homehealth homefood steps sleep train plans runplan generator moves coach coachchat challenges challenge fittest moveinfo equip tabata acts hc body meds visits emergency report diary water calc recipes recipe cooking menu shopping settings reminderslist startworkout addmeal web; do
+for a in homefitness homehealth homefood steps sleep train plans runplan generator moves coach coachchat challenges challenge fittest moveinfo equip tabata acts hc body meds visits emergency report diary water calc recipes recipe cooking menu shopping settings progress reminderslist startworkout addmeal web; do
   start --es action $a
   shot "02-$a" 6
   alive || { echo "::error::L'app si e' chiusa nella schermata $a"; why; exit 1; }
@@ -63,14 +63,36 @@ done
 start
 shot 03-home-con-dati 4
 
-# tema scuro: la home deve restare leggibile anche di notte (1.9.0)
+# tema scuro: home, Progressi e Impostazioni devono restare leggibili anche di notte (1.9.0, 1.11.0)
 adb shell cmd uimode night yes >/dev/null 2>&1 || true
 start --es action homefood
 shot 04-home-scuro 5
 alive || { echo "::error::L'app si e' chiusa in tema scuro"; why; exit 1; }
+start --es action progress
+shot 04-progressi-scuro 5
+alive || { echo "::error::L'app si e' chiusa nei Progressi in tema scuro"; why; exit 1; }
+adb shell input keyevent KEYCODE_BACK; sleep 1
+start --es action settings
+shot 04-impostazioni-scuro 5
+alive || { echo "::error::L'app si e' chiusa nelle Impostazioni in tema scuro"; why; exit 1; }
+adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell cmd uimode night no >/dev/null 2>&1 || true
 start --es action homefood
 shot 05-home-chiaro 4
+
+# carattere grande (1.3x): Progressi e Impostazioni non devono tagliarsi ne' chiudersi (1.11.0)
+adb shell settings put system font_scale 1.3 >/dev/null 2>&1 || true
+start --es action progress
+shot 06-progressi-font-grande 5
+alive || { echo "::error::L'app si e' chiusa nei Progressi con carattere grande"; why; exit 1; }
+adb shell input keyevent KEYCODE_BACK; sleep 1
+start --es action settings
+shot 06-impostazioni-font-grande 5
+alive || { echo "::error::L'app si e' chiusa nelle Impostazioni con carattere grande"; why; exit 1; }
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell settings put system font_scale 1.0 >/dev/null 2>&1 || true
+start --es action homefood
+shot 07-home-font-normale 4
 
 adb shell monkey -p $PKG --throttle 150 --ignore-timeouts --pct-syskeys 0 --pct-appswitch 0 -s 7 300 >"$OUT/monkey.txt" 2>&1
 tail -3 "$OUT/monkey.txt"
