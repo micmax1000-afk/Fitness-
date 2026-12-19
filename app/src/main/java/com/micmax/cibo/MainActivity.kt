@@ -36,6 +36,47 @@ class MainActivity : AppCompatActivity() {
 
     fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 
+    private var undoView: View? = null
+
+    /**
+     * Barra in basso con «Annulla» dopo un'eliminazione (1.10.0): resta 7 secondi.
+     * Sta sopra la schermata corrente, così si vede anche cambiando pagina.
+     */
+    fun undoBar(message: String, onUndo: () -> Unit) {
+        undoView?.let { host.removeView(it) }
+        lateinit var bar: LinearLayout
+        bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = roundBg(col(R.color.text), Design.RADIUS_CARD)
+            setPadding(dp(16), dp(6), dp(6), dp(6))
+            layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(16)) }
+            addView(TextView(this@MainActivity).apply {
+                text = message; textSize = Design.TEXT_BODY; setTextColor(col(R.color.bg)); maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(this@MainActivity).apply {
+                text = "Annulla"; textSize = Design.TEXT_BODY; gravity = Gravity.CENTER
+                setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.primary))
+                setPadding(dp(14), dp(10), dp(14), dp(10)); minimumHeight = dp(Design.TOUCH_MIN)
+                contentDescription = "Annulla: $message"
+                pressable(Design.RADIUS_PILL)
+                setOnClickListener { host.removeView(bar); if (undoView === bar) undoView = null; onUndo(); toast("Ripristinato") }
+            })
+        }
+        undoView = bar
+        host.addView(bar)
+        bar.postDelayed({ if (undoView === bar) { host.removeView(bar); undoView = null } }, 7000)
+    }
+
+    /** Errore con il testo intero e una via d'uscita (1.10.0): mai più errori troncati in un toast. */
+    fun errorDialog(title: String, message: String?, retry: (() -> Unit)? = null) {
+        val b = MaterialAlertDialogBuilder(this).setIcon(dialogIcon("⚠️")).setTitle(title)
+            .setMessage(message?.takeIf { it.isNotBlank() } ?: "Qualcosa non ha funzionato. Controlla la connessione e riprova.")
+        if (retry != null) b.setPositiveButton("Riprova") { _, _ -> retry() }.setNegativeButton("Chiudi", null)
+        else b.setPositiveButton("Ok", null)
+        b.show()
+    }
+
     // ---------- Health Connect ----------
     val hcPermission = registerForActivityResult(androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()) { _ -> syncHealthConnect(true) { refreshTop() } }
 
@@ -91,6 +132,7 @@ class MainActivity : AppCompatActivity() {
     fun push(s: Scr) {
         stack += s
         host.removeAllViews(); host.addView(s.view, FrameLayout.LayoutParams(-1, -1))
+        undoView?.let { host.addView(it) }   // la barra «Annulla» resta visibile anche cambiando pagina
     }
 
     fun pop() {
@@ -98,6 +140,7 @@ class MainActivity : AppCompatActivity() {
         stack.removeLast().onClose?.invoke()
         keepChosenTheme()
         host.removeAllViews(); host.addView(stack.last().view, FrameLayout.LayoutParams(-1, -1))
+        undoView?.let { host.addView(it) }
         stack.last().refresh?.invoke()
     }
 
@@ -133,7 +176,8 @@ class MainActivity : AppCompatActivity() {
     fun openScreen(title: String, action: String? = null, onAction: (() -> Unit)? = null, actionDesc: String? = null, build: (body: LinearLayout, scr: Scr) -> Unit): Scr {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.bg)) }
         val scr = Scr(root)
-        root.addView(header(title, action, onAction, actionDesc = actionDesc))
+        // la freccia indietro chiede prima alla schermata (conferme di uscita/interruzione), come il tasto sistema
+        root.addView(header(title, action, onAction, onBack = { if (scr.back?.invoke() != true) pop() }, actionDesc = actionDesc))
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(Design.PAD_SCREEN), dp(4), dp(Design.PAD_SCREEN), dp(24)) }
         root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
         build(body, scr)
@@ -341,15 +385,19 @@ class MainActivity : AppCompatActivity() {
             body.addView(grid)
         }
 
-        /** Riga AI viola, stessa forma in Cibo e Fitness; apre le impostazioni AI. */
-        fun aiCard(titleOn: String, subOn: String, subOff: String) {
+        /**
+         * Riga AI viola, stessa forma in Cibo e Fitness (1.10.0): in Fitness, con l'AI attiva,
+         * apre la chat del coach; senza chiave invita ad attivarla e porta alle impostazioni AI.
+         * In Cibo resta la porta delle impostazioni (foto e ricette stanno nelle loro schermate).
+         */
+        fun aiCard(titleOn: String, subOn: String, subOff: String, openChat: Boolean = false) {
             val on = AiKeys.ready(this).isNotEmpty()
             body.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 background = roundBg(col(R.color.ai_bg), Design.RADIUS_CARD)
                 setPadding(dp(12), dp(12), dp(8), dp(12)); minimumHeight = dp(72)
                 contentDescription = if (on) "$titleOn. $subOn" else "Attiva l'AI (facoltativa). Con la tua chiave gratuita: $subOff"
-                pressable(); setOnClickListener { aiSettings { refreshTop() } }
+                pressable(); setOnClickListener { if (on && openChat) openCoachChat() else aiSettings { refreshTop() } }
                 addView(FrameLayout(this@MainActivity).apply {
                     background = roundBg(col(R.color.card), Design.RADIUS_PILL)
                     layoutParams = LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN))
@@ -431,7 +479,7 @@ class MainActivity : AppCompatActivity() {
                 HomeAction("🧮", "Fabbisogno", "Calorie per il tuo obiettivo", col(R.color.ai)) { openCalculator() }
             ))
             sectionLabel(body, "AI PER LA CUCINA")
-            aiCard("AI per la cucina", "Foto del pasto, ricette e menu della settimana", "foto del pasto, ricette e menu della settimana")
+            aiCard("AI per la cucina", "Foto del pasto, ricette e menu · tocca per le impostazioni AI", "foto del pasto, ricette e menu della settimana")
             if (Food.load(this).isEmpty() && recipes.isEmpty() && Health.load(this).isEmpty()) {
                 hintLabel(body, "Hai già dati in Web Launcher (diario, ricette, peso, farmaci, allenamenti)? In Impostazioni → «Importa da Web Launcher» li porti qui.")
             }
@@ -461,14 +509,17 @@ class MainActivity : AppCompatActivity() {
             body.addView(summary)
 
             sectionLabel(body, "DA DOVE VUOI INIZIARE?")
+            // 1.10.0: parte davvero (scheda coach di oggi o sfida), altrimenti scelta rapida in un tocco
+            val today = coachToday()
             body.addView(TextView(this).apply {
                 text = "▶   Inizia allenamento"; textSize = 18f; gravity = Gravity.CENTER
                 setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.onprimary))
                 background = primaryBg()
                 setPadding(dp(12), dp(16), dp(12), dp(16)); minimumHeight = dp(Design.TOUCH_MIN)
-                contentDescription = "Inizia allenamento"
-                pressable(); setOnClickListener { openTrain() }
+                contentDescription = "Inizia allenamento. " + today.label
+                pressable(); setOnClickListener { startWorkout() }
             })
+            hintLabel(body, today.label)
 
             actionCards(listOf(
                 HomeAction("📋", "Le mie schede", "I tuoi programmi", col(R.color.primary)) { openPlans() },
@@ -476,11 +527,12 @@ class MainActivity : AppCompatActivity() {
                 HomeAction("👤", "Coach", "Il tuo personal trainer", col(R.color.ai)) { openCoach() },
                 HomeAction("⏱", "Tabata", "Allenamenti veloci", col(R.color.danger)) { openTabata() },
                 HomeAction("👟", "Passi", "Monitora i tuoi passi", col(R.color.info)) { openSteps() },
-                HomeAction("🛏", "Sonno", "Migliora il tuo riposo", col(R.color.ai)) { openSleep() }
+                HomeAction("🛏", "Sonno", "Migliora il tuo riposo", col(R.color.ai)) { openSleep() },
+                HomeAction("🏅", "Tutto l'allenamento", "Contro il tempo, generatore, storico e obiettivo", col(R.color.primary)) { openTrain() }
             ))
 
             sectionLabel(body, "STRUMENTI FACOLTATIVI")
-            aiCard("Coach AI", "Chiedi consigli e ricevi suggerimenti personalizzati", "consigli e suggerimenti personalizzati")
+            aiCard("Coach AI", "Tocca per scrivere al coach e chiedere consigli", "consigli e suggerimenti personalizzati: tocca per attivarla", openChat = true)
         }
 
         fun renderHealth() {
@@ -556,7 +608,7 @@ class MainActivity : AppCompatActivity() {
                         if (r.isEmpty()) toast("Ancora niente di recente")
                         else MaterialAlertDialogBuilder(this).setTitle("Mangiati di recente").setItems(r.map { "${it.name} · ${it.kcal.toInt()} kcal" }.toTypedArray()) { _, i ->
                             Food.add(this, r[i].copy(id = java.util.UUID.randomUUID().toString(), time = System.currentTimeMillis(), meal = Food.mealNow()))
-                            refreshTop(); toast("Aggiunto")
+                            refreshTop(); toast("Pasto aggiunto: ${r[i].name} · ${r[i].kcal.toInt()} kcal")
                         }.show()
                     }
                 }
@@ -576,7 +628,9 @@ class MainActivity : AppCompatActivity() {
                 listRow(body, "✨", "Chiavi, servizi e risposte", aiStatusLine()) { aiSettings { refreshTop() } }
                 sectionLabel(body, "IL MIO CORPO")
                 listRow(body, "🧮", "Fabbisogno di calorie", Food.targets(this)?.let { "${it.kcal} kcal al giorno" } ?: "Inserisci sesso, età, altezza e peso") { openCalculator() }
-                listRow(body, "🔔", "Promemoria attivi", Reminders.load(this).size.toString() + " (farmaci, visite, misure)") { ensureNotificationPermission(); toast("Le notifiche sono permesse se vedi i promemoria arrivare") }
+                val rems = sortedReminders(Reminders.load(this), System.currentTimeMillis())
+                listRow(body, "🔔", "Promemoria attivi", if (rems.isEmpty()) "Nessuno: nascono da farmaci, visite, acqua e sonno"
+                    else "${rems.size} attivi · prossimo: ${rems.first().text} (${reminderWhen(rems.first())})") { openReminders() }
                 listRow(body, "🛡", "Allergeni da evitare", Food.avoid(this).takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "Li segnalo quando scansioni un prodotto") { avoidDialog { render() } }
                 sectionLabel(body, "I MIEI DATI")
                 listRow(body, "📥", "Importa da Web Launcher o da un file", "Diario, ricette, peso, farmaci, visite, allenamenti: niente si cancella, i dati si uniscono") { importData() }

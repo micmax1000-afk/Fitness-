@@ -152,7 +152,7 @@ fun MainActivity.openSleep() {
         MaterialAlertDialogBuilder(this).setTitle("Com'è andata stanotte?").setView(form(et)).setPositiveButton("Salva") { _, _ ->
             val h = Calc.num(et.text.toString())
             if (h == null || h !in 0.5..16.0) toast("Scrivi le ore, per esempio 7,5")
-            else { Health.save(this, Health.load(this) + Measure(UUID.randomUUID().toString(), "sonno", h, null, System.currentTimeMillis())); refreshTop() }
+            else { Health.save(this, Health.load(this) + Measure(UUID.randomUUID().toString(), "sonno", h, null, System.currentTimeMillis())); toast("Sonno registrato: ${Hc.duration((h * 60).toLong())}"); refreshTop() }
         }.setNegativeButton("Annulla", null).show()
     }) { body, scr ->
         fun render() {
@@ -200,7 +200,8 @@ fun MainActivity.openSleep() {
             if (manual.isNotEmpty()) {
                 sectionLabel(body, "INSERITO A MANO")
                 manual.reversed().take(7).forEach { m -> listRow(body, "😴", Health.fmt(m), SimpleDateFormat("EEE d MMM", Locale.ITALIAN).format(Date(m.time)),
-                    onRemove = { Health.save(this, Health.load(this).filter { it.id != m.id }); render() }) {} }
+                    onRemove = { Health.save(this, Health.load(this).filter { it.id != m.id }); render()
+                        undoBar("Sonno tolto: ${Health.fmt(m)}") { Health.save(this, Health.load(this) + m); render() } }) {} }
             }
         }
         scr.refresh = { render() }
@@ -212,7 +213,7 @@ fun MainActivity.openSleep() {
 // ======================= Allenamento =======================
 
 fun MainActivity.openTrain() {
-    openScreen("Allenamento") { body, scr ->
+    openScreen("Tutto l'allenamento") { body, scr ->
         fun render() {
             body.removeAllViews()
             val times = Fitness.allTimes(this); val goal = Fitness.weeklyGoal(this)
@@ -224,16 +225,13 @@ fun MainActivity.openTrain() {
                 text = (if (n >= goal) "🎉 Obiettivo raggiunto! " else "Ancora ${goal - n} allenamenti. ") + if (streak > 0) "🔥 $streak ${if (streak == 1) "settimana" else "settimane"} di fila" else ""
                 textSize = 14f; gravity = Gravity.CENTER; setTextColor(col(R.color.muted))
             })
-            sectionLabel(body, "IL TUO COACH")
-            val cp = CoachStore.plan(this)
-            listRow(body, "🎯", "Coach", if (cp == null) "Un programma per te, che si adatta a come va: scegli obiettivo e giorni" else "${Coach.GOALS[cp.goal]?.first} · ${cp.days} giorni a settimana · livello ${Moves.LEVELS[Coach.level(cp)].lowercase()}") { openCoach() }
-            listRow(body, "💬", "Scrivi al coach", "Chat con l'AI (Gemini o Groq, con la tua chiave)") { openCoachChat() }
+            // 1.10.0: hub snellito. Coach, schede, esercizi e Tabata stanno già in home Fitness
+            // (e «Scrivi al coach» in home e nel coach): qui restano le voci che in home non ci sono.
+            body.addView(primaryButton("▶ Inizia allenamento") { startWorkout() })
+            hintLabel(body, coachToday().label)
             sectionLabel(body, "ALLENATI")
             listRow(body, "⏱", "Contro il tempo", "Giri da finire il prima possibile, con il tuo record") { openChallenges() }
             listRow(body, "✨", "Crea una scheda", "Stretching, mobilità, gambe, addominali, cardio…: scegli tempo e livello") { openGenerator() }
-            listRow(body, "🏋️", "Schede", "Serie, ripetizioni, riposo con cronometro e voce") { openPlans() }
-            listRow(body, "📖", "Esercizi", "Come si fanno, con il disegno animato") { openMoves() }
-            listRow(body, "⏱", "Tabata e intervalli", "Lavoro e riposo a tempo, con bip e voce") { openTabata() }
             listRow(body, "😌", "Respirazione guidata", "2 minuti per calmarti: inspira 4 secondi, espira 6") { Moves.byId("respiro")?.let { m -> runPlan(WorkoutPlan(Fitness.newPlanId(), "Respirazione", listOf(Ex(m.name, 1, 0, 0, seconds = 120)))) } }
             listRow(body, "📝", "Ho fatto un allenamento", "Aggiungilo a mano: corsa, nuoto, palestra…") { addActDialog { render() } }
             sectionLabel(body, "STORICO")
@@ -256,12 +254,14 @@ fun MainActivity.addActDialog(done: () -> Unit) {
     kindBtn.setOnClickListener { MaterialAlertDialogBuilder(this).setItems(kinds.toTypedArray()) { _, w -> kind = kinds[w]; kindBtn.text = "$kind ▾" }.show() }
     val min = field("Quanti minuti", "30", number = true)
     val km = field("Distanza in km (facoltativa)", null, number = true)
-    MaterialAlertDialogBuilder(this).setTitle("Allenamento fatto").setView(form(kindBtn, min, km)).setPositiveButton("Salva") { _, _ ->
+    val draft = DraftForm(this, "allenamento_manuale", listOf("minuti" to min, "km" to km))
+    val box = form(kindBtn, min, km); draftHint(box, draft.restored)
+    MaterialAlertDialogBuilder(this).setTitle("Allenamento fatto").setView(box).setPositiveButton("Salva") { _, _ ->
         val m = min.text.toString().toIntOrNull()
         if (m == null || m !in 1..600) { toast("Scrivi i minuti"); return@setPositiveButton }
         val w = Food.profile(this).weightKg
         Fitness.addAct(this, Act(UUID.randomUUID().toString(), "manual", kind, System.currentTimeMillis(), m, ((Calc.num(km.text.toString()) ?: 0.0) * 1000), Fitness.kcalForSession(w, m)))
-        toast("✓ Registrato"); done()
+        draft.done(); toast("Allenamento registrato: $kind · $m min"); done()
     }.setNegativeButton("Annulla", null).show()
 }
 
@@ -276,7 +276,8 @@ fun MainActivity.openActs() {
             if (acts.isNotEmpty()) sectionLabel(body, "REGISTRATI QUI · ${acts.size}")
             acts.take(40).forEach { a ->
                 listRow(body, "🏅", a.title, f.format(Date(a.start)).replaceFirstChar { it.uppercase() } + " · ${a.durationMin} min" + (if (a.distanceM > 0) " · %.1f km".format(Locale.ITALIAN, a.distanceM / 1000) else "") + (if (a.kcal > 0) " · ~${a.kcal.toInt()} kcal" else ""),
-                    onRemove = { Fitness.removeAct(this, a.id); render() }) {}
+                    onRemove = { Fitness.removeAct(this, a.id); render()
+                        undoBar("Allenamento tolto: ${a.title}") { Fitness.addAct(this, a); render() } }) {}
             }
             if (watch.isNotEmpty()) {
                 sectionLabel(body, "DALL'OROLOGIO · ${watch.size}")
@@ -295,10 +296,24 @@ fun MainActivity.openPlans() {
         fun render() {
             body.removeAllViews()
             Fitness.plans(this).forEach { p ->
-                listRow(body, "🏋️", p.name, "${p.exercises.size} esercizi · circa ${Fitness.planMinutes(p)} min", onLong = { editPlan(p) { render() } }) { runPlan(p) }
+                listRow(body, "🏋️", p.name, "${p.exercises.size} esercizi · circa ${Fitness.planMinutes(p)} min",
+                    onLong = { editPlan(p) { render() } },
+                    onMenu = {
+                        MaterialAlertDialogBuilder(this).setTitle(p.name).setItems(arrayOf("Inizia", "Modifica", "Elimina")) { _, w ->
+                            when (w) {
+                                0 -> runPlan(p)
+                                1 -> editPlan(p) { render() }
+                                2 -> MaterialAlertDialogBuilder(this).setTitle("Eliminare «${p.name}»?").setPositiveButton("Elimina") { _, _ ->
+                                    val before = Fitness.plans(this)
+                                    Fitness.savePlans(this, before.filter { it.id != p.id }); render()
+                                    undoBar("Scheda eliminata: ${p.name}") { Fitness.savePlans(this, before); render() }
+                                }.setNegativeButton("Annulla", null).show()
+                            }
+                        }.show()
+                    }) { runPlan(p) }
             }
             listRow(body, "✨", "Crea una scheda nuova", "L'app la compone per te: scegli tipo, tempo e livello") { openGenerator() }
-            hintLabel(body, "Tocca una scheda per iniziare. Tieni premuto per modificarla o eliminarla. Il riposo ha il cronometro, con bip e voce.")
+            hintLabel(body, "Tocca una scheda per iniziare. Con ⋯ (o tenendo premuto) la modifichi o la elimini. Il riposo ha il cronometro, con bip e voce.")
         }
         scr.refresh = { render() }
         render()
@@ -308,17 +323,23 @@ fun MainActivity.openPlans() {
 private fun MainActivity.editPlan(p: WorkoutPlan?, done: () -> Unit) {
     val name = field("Nome della scheda", p?.name)
     val ex = field("Un esercizio per riga", p?.exercises?.joinToString("\n") { Fitness.exerciseText(it) } ?: "Squat 3x12 riposo 45\nPlank 3x30s riposo 30", multiline = true).apply { minLines = 6 }
-    val box = form(name, ex)
+    val draft = DraftForm(this, if (p == null) "scheda_nuova" else "scheda_${p.id}", listOf("nome" to name, "esercizi" to ex))
+    val box = form(name, ex); draftHint(box, draft.restored)
     box.addView(TextView(this).apply { text = "Scrivi: nome, serie x ripetizioni, riposo in secondi.\nEsempi: «Squat 3x12 riposo 45» · «Plank 3x30s riposo 30» (la s indica secondi) · «Panca 4x8 riposo 90 40kg»"; textSize = 12f; setTextColor(col(R.color.muted)); setPadding(0, dp(12), 0, 0) })
     val b = MaterialAlertDialogBuilder(this).setTitle(if (p == null) "Nuova scheda" else "Modifica scheda").setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton("Salva") { _, _ ->
             val list = Fitness.parseExercises(ex.text.toString())
             if (name.text.toString().isBlank() || list.isEmpty()) return@setPositiveButton toast("Serve un nome e almeno un esercizio, per esempio «Squat 3x12 riposo 45»")
             val cur = Fitness.plans(this).filter { it.id != p?.id }
-            Fitness.savePlans(this, cur + WorkoutPlan(p?.id ?: Fitness.newPlanId(), name.text.toString().trim(), list)); done()
+            Fitness.savePlans(this, cur + WorkoutPlan(p?.id ?: Fitness.newPlanId(), name.text.toString().trim(), list))
+            draft.done(); toast("Scheda salvata: ${name.text.toString().trim()} (${list.size} esercizi)"); done()
         }.setNegativeButton("Annulla", null)
     if (p != null) b.setNeutralButton("Elimina") { _, _ ->
-        MaterialAlertDialogBuilder(this).setTitle("Eliminare «${p.name}»?").setPositiveButton("Elimina") { _, _ -> Fitness.savePlans(this, Fitness.plans(this).filter { it.id != p.id }); done() }.setNegativeButton("Annulla", null).show()
+        MaterialAlertDialogBuilder(this).setTitle("Eliminare «${p.name}»?").setPositiveButton("Elimina") { _, _ ->
+            val before = Fitness.plans(this)
+            Fitness.savePlans(this, before.filter { it.id != p.id }); draft.done(); done()
+            undoBar("Scheda eliminata: ${p.name}") { Fitness.savePlans(this, before); done() }
+        }.setNegativeButton("Annulla", null).show()
     }
     b.show()
 }

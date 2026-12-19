@@ -26,11 +26,15 @@ fun MainActivity.addMeasureDialog(type: String, onSaved: () -> Unit) {
     val b = field("Minima ($unit)", null, number = true)
     val note = field("Nota (facoltativa)", null)
     val box = if (two) form(a, b, note) else form(a, note)
+    val draft = DraftForm(this, "misura_$type", listOf("v1" to a, "v2" to b, "nota" to note))
+    draftHint(box, draft.restored)
     MaterialAlertDialogBuilder(this).setTitle(label).setView(box).setPositiveButton("Salva") { _, _ ->
         val v1 = Calc.num(a.text?.toString().orEmpty())
         val v2 = if (two) Calc.num(b.text?.toString().orEmpty()) else null
         if (v1 == null || (two && v2 == null)) { toast("Valore non valido"); return@setPositiveButton }
-        Health.add(this, Measure(UUID.randomUUID().toString(), type, v1, v2, System.currentTimeMillis(), note.text?.toString()?.trim().orEmpty()))
+        val m = Measure(UUID.randomUUID().toString(), type, v1, v2, System.currentTimeMillis(), note.text?.toString()?.trim().orEmpty())
+        Health.add(this, m)
+        draft.done(); toast("Misura salvata: ${label.substringAfter(' ')} ${Health.fmt(m)}")
         onSaved()
     }.setNegativeButton("Annulla", null).show()
     a.requestFocus()
@@ -85,7 +89,8 @@ fun MainActivity.openBody(startType: String = "peso") {
                 val f = SimpleDateFormat("EEE d MMM, HH:mm", Locale.ITALIAN)
                 list.reversed().take(60).forEach { m ->
                     listRow(body, label.substringBefore(' '), Health.fmt(m), f.format(Date(m.time)) + if (m.note.isNotBlank()) " · ${m.note}" else "",
-                        onRemove = { Health.save(this, Health.load(this).filter { it.id != m.id }); if (type == "peso") Health.syncWeight(this); render() }) {}
+                        onRemove = { Health.save(this, Health.load(this).filter { it.id != m.id }); if (type == "peso") Health.syncWeight(this); render()
+                            undoBar("Misura tolta: ${Health.fmt(m)}") { Health.add(this, m); render() } }) {}
                 }
             }
             val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(6), dp(14), dp(6), 0) }
@@ -127,15 +132,19 @@ fun MainActivity.openMeds() {
                     if (m.times.isNotEmpty()) add("oggi ${Meds.takenToday(this@openMeds, m.id)}/${m.times.size}")
                     add(if (m.stock <= 0 && m.times.isNotEmpty()) "⚠️ finito" else "${m.stock} rimaste" + if (m.times.isNotEmpty()) " (~${Meds.daysLeft(m)} giorni)" else "")
                 }.joinToString(" · ")
-                listRow(body, if (low) "⚠️" else "💊", m.name, sub) {
+                fun medMenu() {
                     MaterialAlertDialogBuilder(this).setTitle(m.name).setItems(arrayOf("Ho preso la dose", "Modifica", "Elimina")) { _, w ->
                         when (w) {
-                            0 -> { Meds.markTaken(this, m.id); toast("Segnato. Restano ${(m.stock - m.perDose).coerceAtLeast(0)}"); render() }
+                            0 -> { Meds.markTaken(this, m.id); toast("Dose segnata: ${m.name}. Restano ${(m.stock - m.perDose).coerceAtLeast(0)}"); render() }
                             1 -> editMed(m) { render() }
-                            2 -> MaterialAlertDialogBuilder(this).setTitle("Eliminare ${m.name}?").setPositiveButton("Elimina") { _, _ -> Meds.remove(this, m.id); render() }.setNegativeButton("Annulla", null).show()
+                            2 -> MaterialAlertDialogBuilder(this).setTitle("Eliminare ${m.name}?").setPositiveButton("Elimina") { _, _ ->
+                                Meds.remove(this, m.id); render()
+                                undoBar("Farmaco eliminato: ${m.name}") { Meds.upsert(this, m.copy(reminderIds = emptyList())); render() }
+                            }.setNegativeButton("Annulla", null).show()
                         }
                     }.show()
                 }
+                listRow(body, if (low) "⚠️" else "💊", m.name, sub, onMenu = { medMenu() }) { medMenu() }
             }
             hintLabel(body, "Le scorte scendono quando tocchi «Ho preso la dose». Non sostituisce le indicazioni del medico.")
         }
@@ -150,13 +159,18 @@ private fun MainActivity.editMed(m: Med?, done: () -> Unit) {
     val times = field("Orari (es. 8, 14, 20:30)", m?.times?.joinToString(", "))
     val per = field("Pastiglie per dose", (m?.perDose ?: 1).toString(), number = true)
     val stock = field("Quante ne hai nella confezione", m?.stock?.toString(), number = true)
-    MaterialAlertDialogBuilder(this).setTitle(if (m == null) "Nuovo farmaco" else "Modifica").setView(form(name, dose, times, per, stock))
+    val draft = DraftForm(this, if (m == null) "farmaco_nuovo" else "farmaco_${m.id}",
+        listOf("nome" to name, "dose" to dose, "orari" to times, "perDose" to per, "scorta" to stock))
+    val box = form(name, dose, times, per, stock); draftHint(box, draft.restored)
+    MaterialAlertDialogBuilder(this).setTitle(if (m == null) "Nuovo farmaco" else "Modifica").setView(box)
         .setPositiveButton("Salva") { _, _ ->
             if (name.text.toString().isBlank()) return@setPositiveButton toast("Scrivi il nome")
             val t = Meds.parseTimes(times.text.toString())
             if (times.text.toString().isNotBlank() && t.isEmpty()) return@setPositiveButton toast("Orari non validi: scrivi per esempio 8, 20:30")
             if (t.isNotEmpty()) ensureNotificationPermission()
             Meds.upsert(this, Med(m?.id ?: Meds.newId(), name.text.toString().trim(), dose.text.toString().trim(), t, stock.text.toString().toIntOrNull() ?: 0, per.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1))
+            draft.done()
+            toast("Farmaco salvato: ${name.text.toString().trim()}" + if (t.isNotEmpty()) " · promemoria alle ${t.joinToString(", ")}" else " · senza promemoria")
             done()
         }.setNegativeButton("Annulla", null).show()
 }
@@ -172,9 +186,21 @@ fun MainActivity.openVisits() {
             val now = System.currentTimeMillis(); val f = SimpleDateFormat("EEE d MMM yyyy 'alle' HH:mm", Locale.ITALIAN)
             val next = all.filter { it.time >= now }; val past = all.filter { it.time < now }.reversed()
             if (next.isNotEmpty()) sectionLabel(body, "PROSSIME")
-            next.forEach { v -> listRow(body, "🩺", v.title, f.format(Date(v.time)).replaceFirstChar { it.uppercase() } + (if (v.place.isNotBlank()) " · ${v.place}" else ""), onRemove = { Visits.remove(this, v.id); render() }) { editVisit(v) { render() } } }
+            fun visitRow(icon: String, v: Visit, sub: String) {
+                fun removeVisit() {
+                    Visits.remove(this, v.id); render()
+                    undoBar("Visita tolta: ${v.title}") { Visits.upsert(this, v.copy(reminderIds = emptyList())); render() }
+                }
+                listRow(body, icon, v.title, sub, onRemove = { removeVisit() },
+                    onMenu = {
+                        MaterialAlertDialogBuilder(this).setTitle(v.title).setItems(arrayOf("Modifica", "Elimina")) { _, w ->
+                            if (w == 0) editVisit(v) { render() } else removeVisit()
+                        }.show()
+                    }) { editVisit(v) { render() } }
+            }
+            next.forEach { v -> visitRow("🩺", v, f.format(Date(v.time)).replaceFirstChar { it.uppercase() } + (if (v.place.isNotBlank()) " · ${v.place}" else "")) }
             if (past.isNotEmpty()) sectionLabel(body, "PASSATE")
-            past.take(10).forEach { v -> listRow(body, "📋", v.title, f.format(Date(v.time)), onRemove = { Visits.remove(this, v.id); render() }) { editVisit(v) { render() } } }
+            past.take(10).forEach { v -> visitRow("📋", v, f.format(Date(v.time))) }
         }
         scr.refresh = { render() }
         render()
@@ -195,16 +221,23 @@ private fun MainActivity.editVisit(v: Visit?, done: () -> Unit) {
         DatePickerDialog(this, { _, y, mo, d ->
             TimePickerDialog(this, { _, h, m ->
                 at = Calendar.getInstance().apply { set(y, mo, d, h, m, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis; show()
+                Drafts.save(this@editVisit, if (v == null) "visita_nuova" else "visita_${v.id}",
+                    mapOf("titolo" to title.text.toString(), "dove" to place.text.toString(), "nota" to note.text.toString(), "quando" to "$at"))
             }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), true).show()
         }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show()
     }
-    val box = form(title, place, note).apply { addView(whenBtn) }
+    val draftKey = if (v == null) "visita_nuova" else "visita_${v.id}"
+    val draft = DraftForm(this, draftKey, listOf("titolo" to title, "dove" to place, "nota" to note))
+    if (draft.restored) Drafts.load(this, draftKey)?.get("quando")?.toLongOrNull()?.let { at = it; show() }
+    val box = form(title, place, note).apply { addView(whenBtn) }; draftHint(box, draft.restored)
     MaterialAlertDialogBuilder(this).setTitle(if (v == null) "Nuova visita" else "Modifica visita").setView(box)
         .setPositiveButton("Salva") { _, _ ->
             if (title.text.toString().isBlank()) return@setPositiveButton toast("Scrivi che visita è")
             ensureNotificationPermission()
             Visits.upsert(this, Visit(v?.id ?: Visits.newId(), title.text.toString().trim(), at, place.text.toString().trim(), note.text.toString().trim()))
-            toast("Salvata, con promemoria"); done()
+            draft.done()
+            toast("Visita salvata: ${title.text.toString().trim()}, ${f.format(Date(at))} · promemoria la sera prima e 2 ore prima")
+            done()
         }.setNegativeButton("Annulla", null).show()
 }
 
@@ -238,9 +271,12 @@ private fun MainActivity.editEmergency(done: () -> Unit) {
         field("Nome e cognome", e.name), field("Data di nascita", e.birth), field("Gruppo sanguigno (es. A+)", e.blood), field("Allergie", e.allergies),
         field("Patologie", e.conditions), field("Farmaci che prendi", e.medicines), field("Contatto 1 (nome)", e.contact1), field("Telefono 1", e.phone1),
         field("Contatto 2 (nome)", e.contact2), field("Telefono 2", e.phone2), field("Note", e.notes))
-    MaterialAlertDialogBuilder(this).setTitle("Scheda d'emergenza").setView(android.widget.ScrollView(this).apply { addView(form(*f.toTypedArray())) }).setPositiveButton("Salva") { _, _ ->
+    val draft = DraftForm(this, "emergenza", f.mapIndexed { i, et -> "campo$i" to et })
+    val box = form(*f.toTypedArray()); draftHint(box, draft.restored)
+    MaterialAlertDialogBuilder(this).setTitle("Scheda d'emergenza").setView(android.widget.ScrollView(this).apply { addView(box) }).setPositiveButton("Salva") { _, _ ->
         val v = f.map { it.text.toString().trim() }
-        Emergency.save(this, EmergencyCard(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10])); done()
+        Emergency.save(this, EmergencyCard(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10]))
+        draft.done(); toast("Scheda d'emergenza salvata"); done()
     }.setNegativeButton("Annulla", null).show()
 }
 
