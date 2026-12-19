@@ -692,19 +692,7 @@ fun MainActivity.openTabata() {
         fun say(t: String) { if (voice) speak(t) }
         var startedAt = 0L
         var pauseBtn: MaterialButton? = null
-        /** Timer di fase registrabile per la pausa (1.12.0): riprende da dove si era fermato. */
-        fun startPhase(ms: Long) {
-            timer?.cancel(); paused = false; pauseBtn?.text = "⏸ Pausa"
-            tEndsAt = System.currentTimeMillis() + ms
-            var lastShown = -1
-            timer = object : CountDownTimer(ms, 200) {
-                override fun onTick(left: Long) {
-                    val sec = ((left + 999) / 1000).toInt()
-                    if (sec != lastShown) { lastShown = sec; clock.text = Fitness.clock(sec); if (sec in 1..3) { if (voice) say("$sec") else beep(false) } }
-                }
-                override fun onFinish() { runPhase(curList, curI + 1) }
-            }.start()
-        }
+        lateinit var startPhase: (Long) -> Unit
         fun runPhase(list: List<Fitness.Phase>, i: Int) {
             if (i >= list.size) {
                 beep(true); say("Finito! Bravo, allenamento completato."); idle(); phase.text = "✅ Finito!"
@@ -725,6 +713,19 @@ fun MainActivity.openTabata() {
             })
             curList = list; curI = i
             startPhase(ph.seconds * 1000L)
+        }
+        /** Timer di fase registrabile per la pausa (1.12.0): riprende da dove si era fermato. */
+        startPhase = { ms ->
+            timer?.cancel(); paused = false; pauseBtn?.text = "⏸ Pausa"
+            tEndsAt = System.currentTimeMillis() + ms
+            var lastShown = -1
+            timer = object : CountDownTimer(ms, 200) {
+                override fun onTick(left: Long) {
+                    val sec = ((left + 999) / 1000).toInt()
+                    if (sec != lastShown) { lastShown = sec; clock.text = Fitness.clock(sec); if (sec in 1..3) { if (voice) say("$sec") else beep(false) } }
+                }
+                override fun onFinish() { runPhase(curList, curI + 1) }
+            }.start()
         }
         startBtn = MaterialButton(this).apply {
             text = "▶ Inizia"; isAllCaps = false; textSize = Design.TEXT_TITLE; layoutParams = LinearLayout.LayoutParams(-1, dp(Design.BUTTON_H_BIG)).apply { setMargins(dp(12), dp(14), dp(12), dp(6)) }
