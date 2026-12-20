@@ -194,6 +194,44 @@ object CoachAi {
         }
         return Result.failure(IllegalStateException(errors.joinToString("\n")))
     }
+
+    /** Risposta della chat di cucina: testo più chi ha risposto davvero (servizio e modello). */
+    data class KitchenReply(val text: String, val provider: String, val model: String)
+
+    /**
+     * Chat di cucina (1.13.0), con o senza foto. Stesse regole del resto dell'app:
+     * prima il servizio scelto, poi gli altri con la chiave; chiavi mai nei messaggi d'errore.
+     * Con la foto: se il modello scelto non legge le immagini si usa il modello con visione
+     * dello stesso servizio SOLO con il consenso esplicito dell'utente ([visionConsent],
+     * chiesto in schermata prima dell'invio); senza consenso non si invia niente.
+     * Da chiamare fuori dal thread principale.
+     */
+    fun askKitchen(c: Context, history: List<KitchenChat.Msg>, imageBase64: String?, visionConsent: Boolean): Result<KitchenReply> {
+        val providers = AiKeys.ready(c)
+        if (providers.isEmpty()) return Result.failure(IllegalStateException("Manca la chiave: aggiungila in Impostazioni AI."))
+        if (imageBase64 != null && !visionConsent && !Coach.visionCapable(AiKeys.model(c, providers.first())))
+            return Result.failure(IllegalStateException("Il modello scelto (${AiKeys.model(c, providers.first())} su ${providers.first().label}) non legge le foto: scegli un modello con visione nelle impostazioni AI."))
+        val system = Coach.kitchenSystemPrompt(foodContext(c))
+        val errors = mutableListOf<String>()
+        for (p in providers) {
+            val model = if (imageBase64 != null) Coach.visionModel(p, AiKeys.model(c, p)) else AiKeys.model(c, p)
+            val r = runCatching {
+                val conn = URL(p.url).openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"; conn.connectTimeout = 20000; conn.readTimeout = 60000; conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("Authorization", "Bearer " + AiKeys.key(c, p.id))
+                conn.providerHeaders(p.id)
+                conn.outputStream.use { it.write(KitchenChat.requestJson(model, system, history, imageBase64).toByteArray()) }
+                val code = conn.responseCode
+                val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                if (code !in 200..299) error(Coach.errorText(code, body))
+                Coach.replyText(body.orEmpty()) ?: error("risposta vuota")
+            }
+            r.onSuccess { return Result.success(KitchenReply(it, p.label, model)) }
+            errors += "${p.label}: ${r.exceptionOrNull()?.message ?: "non risponde"}"
+        }
+        return Result.failure(IllegalStateException(errors.joinToString("\n")))
+    }
 }
 
 /** Intestazioni extra per OpenRouter (la usa anche la foto del pasto in Diary.kt). */

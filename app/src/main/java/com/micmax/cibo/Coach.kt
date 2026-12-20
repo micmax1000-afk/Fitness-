@@ -205,11 +205,15 @@ object Coach {
         .filter { id -> listOf("whisper", "tts", "embed", "guard", "aqa", "imagen", "veo", "image", "audio", "speech", "transcribe", "orpheus", "live").none { it in id.lowercase() } }
         .distinct().sorted()
 
+    /** Questo modello sa leggere le foto? (Dal nome: è l'unico dato che i servizi danno a tutti.) */
+    fun visionCapable(model: String): Boolean {
+        val s = model.lowercase()
+        return listOf("vision", "-vl", "gemini", "gpt-4o", "gpt-4.1", "llama-4", "scout", "pixtral", "llava", "flash").any { it in s }
+    }
+
     /** Modello da usare per una foto. Se quello salvato non vede le immagini, se ne usa uno che le vede. */
     fun visionModel(p: Provider, saved: String): String {
-        val s = saved.lowercase()
-        val sees = listOf("vision", "-vl", "gemini", "gpt-4o", "gpt-4.1", "llama-4", "scout", "pixtral", "llava", "flash")
-        if (sees.any { it in s }) return saved
+        if (visionCapable(saved)) return saved
         return when (p.id) {
             "gemini" -> "gemini-2.5-flash"
             "groq" -> "meta-llama/llama-4-scout-17b-16e-instruct"
@@ -230,6 +234,14 @@ Regole di sicurezza: non fare diagnosi; per patologie, gravidanza, allergie grav
 Quello che sai della persona (dall'app):
 $context
 """.trim()
+
+    /** Istruzioni per la chat di cucina (1.13.0): ricette, menu, sostituzioni e foto del piatto. */
+    fun kitchenSystemPrompt(context: String): String = foodSystemPrompt(context) + """
+
+Qui sei in una chat: rispondi a domande di cucina, ricette, menu e sostituzioni di ingredienti, in italiano semplice e con passi chiari quando serve una ricetta.
+Se la persona allega la foto di un piatto, descrivi cosa vedi e stima ingredienti, porzione e calorie dichiarando sempre l'incertezza: dalla foto non si pesano gli ingredienti e i numeri non sono mai certi. Segui il formato di stima chiesto nel messaggio con la foto.
+Non inventare valori nutrizionali precisi per prodotti confezionati che non conosci: dillo e suggerisci di leggere l'etichetta o scansionare il codice a barre nell'app.
+""".trimEnd()
 
     /** Le istruzioni per il modello: allenatore prudente, in italiano, e la scheda in un formato che l'app sa leggere. */
     fun systemPrompt(context: String, style: Int = 1): String = """

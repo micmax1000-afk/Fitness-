@@ -394,12 +394,8 @@ Usa numeri realistici per una porzione normale. Se non riconosci cibo, metti kca
             val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }
             if (code !in 200..299) error(Coach.errorText(code, resp))
             val text = Coach.replyText(resp.orEmpty()) ?: error("risposta vuota")
-            val json = Regex("""\{[\s\S]*\}""").find(text)?.value ?: error("formato non valido")
-            val o = org.json.JSONObject(json)
-            MealEstimate(
-                o.optString("nome", "Pasto").trim().ifBlank { "Pasto" },
-                o.optDouble("kcal", 0.0), o.optDouble("protein", 0.0), o.optDouble("carbs", 0.0), o.optDouble("fat", 0.0)
-            )
+            val est = KitchenChat.parseEstimate(text) ?: error("formato non valido")
+            MealEstimate(est.name, est.kcal, est.protein, est.carbs, est.fat)
         }
         r.onSuccess { return it }
         errors += "${p.label}: ${r.exceptionOrNull()?.message ?: "non risponde"}"
@@ -407,8 +403,8 @@ Usa numeri realistici per una porzione normale. Se non riconosci cibo, metti kca
     error(errors.joinToString("\n"))
 }
 
-/** Riduce la foto: i servizi rifiutano i file enormi e la stima non ha bisogno del dettaglio originale. */
-private fun mealPhotoBase64(file: java.io.File): String {
+/** Riduce la foto: i servizi rifiutano i file enormi e la stima non ha bisogno del dettaglio originale. La usa anche la chat di cucina (1.13.0). */
+fun mealPhotoBase64(file: java.io.File): String {
     val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
     android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
     var sample = 1

@@ -5,10 +5,14 @@
         <include domain="sharedpref" path="." />
         <include domain="file" path="." />
         <exclude domain="sharedpref" path="coach_keys.xml" />
+        <exclude domain="sharedpref" path="cucina_chat.xml" />
+        <exclude domain="file" path="kitchen_chat" />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="." />
         <include domain="file" path="." />
         <exclude domain="sharedpref" path="coach_keys.xml" />
+        <exclude domain="sharedpref" path="cucina_chat.xml" />
+        <exclude domain="file" path="kitchen_chat" />
     </device-transfer>
 </data-extraction-rules>
