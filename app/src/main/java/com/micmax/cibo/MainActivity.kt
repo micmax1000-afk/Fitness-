@@ -99,6 +99,25 @@ class MainActivity : AppCompatActivity() {
     private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         if (success) photoFile?.let { photoCb?.invoke(it) } else toast("Foto non scattata")
     }
+    // ---------- galleria per la chat di cucina ----------
+    private var galleryCb: ((File) -> Unit)? = null
+    private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { u ->
+        val cb = galleryCb; galleryCb = null
+        if (u == null || cb == null) return@registerForActivityResult
+        val dir = File(cacheDir, "photos").apply { mkdirs() }
+        val f = File(dir, "kitchen_${System.currentTimeMillis()}.jpg")
+        val ok = runCatching {
+            contentResolver.openInputStream(u)?.use { input -> f.outputStream().use { input.copyTo(it) } } ?: error("vuota")
+            f.length() > 0
+        }.getOrDefault(false)
+        if (ok) cb(f) else toast("Non riesco a leggere questa foto")
+    }
+    /** «Allega una foto» dalla galleria: nessun permesso da chiedere, sceglie l'utente. */
+    fun pickKitchenPhoto(cb: (File) -> Unit) {
+        galleryCb = cb
+        runCatching { pickImage.launch("image/*") }.onFailure { galleryCb = null; toast("Non riesco ad aprire la galleria") }
+    }
+
     fun takeMealPhoto(cb: (File) -> Unit) {
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 42)
@@ -387,18 +406,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         /**
-         * Riga AI viola, stessa forma in Cibo e Fitness (1.10.0): in Fitness, con l'AI attiva,
-         * apre la chat del coach; senza chiave invita ad attivarla e porta alle impostazioni AI.
-         * In Cibo resta la porta delle impostazioni (foto e ricette stanno nelle loro schermate).
+         * Riga AI viola (1.13.0): «AI per la cucina» apre sempre la chat di cucina,
+         * anche senza chiave (dentro la chat c'è l'invito ad attivarla e il pulsante
+         * per le impostazioni AI, che restano raggiungibili anche dall'ingranaggio).
          */
-        fun aiCard(titleOn: String, subOn: String, subOff: String, openChat: Boolean = false) {
+        fun aiCard(title: String, subOn: String, subOff: String, onClick: () -> Unit) {
             val on = AiKeys.ready(this).isNotEmpty()
             body.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 background = roundBg(col(R.color.ai_bg), Design.RADIUS_CARD)
                 setPadding(dp(12), dp(12), dp(8), dp(12)); minimumHeight = dp(72)
-                contentDescription = if (on) "$titleOn. $subOn" else "Attiva l'AI (facoltativa). Con la tua chiave gratuita: $subOff"
-                pressable(); setOnClickListener { if (on && openChat) openCoachChat() else aiSettings { refreshTop() } }
+                contentDescription = "$title. " + if (on) subOn else subOff
+                pressable(); setOnClickListener { onClick() }
                 addView(FrameLayout(this@MainActivity).apply {
                     background = roundBg(col(R.color.card), Design.RADIUS_PILL)
                     layoutParams = LinearLayout.LayoutParams(dp(Design.TOUCH_MIN), dp(Design.TOUCH_MIN))
@@ -409,11 +428,11 @@ class MainActivity : AppCompatActivity() {
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0)
                     addView(TextView(this@MainActivity).apply {
-                        text = if (on) titleOn else "Attiva l'AI (facoltativa)"; textSize = Design.TEXT_TITLE
+                        text = title; textSize = Design.TEXT_TITLE
                         setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text))
                     })
                     addView(TextView(this@MainActivity).apply {
-                        text = if (on) subOn else "Con la tua chiave gratuita: $subOff"
+                        text = if (on) subOn else subOff
                         textSize = Design.TEXT_CAPTION; setTextColor(col(R.color.muted))
                     })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -480,7 +499,7 @@ class MainActivity : AppCompatActivity() {
                 HomeAction("🧮", "Fabbisogno", "Calorie per il tuo obiettivo", col(R.color.ai)) { openCalculator() }
             ))
             sectionLabel(body, "AI PER LA CUCINA")
-            aiCard("AI per la cucina", "Foto del pasto, ricette e menu · tocca per le impostazioni AI", "foto del pasto, ricette e menu della settimana")
+            aiCard("AI per la cucina", "Chat, foto del pasto e ricette", "Chat, foto del pasto e ricette · attiva con la tua chiave gratuita") { openKitchenChat() }
             if (Food.load(this).isEmpty() && recipes.isEmpty() && Health.load(this).isEmpty()) {
                 hintLabel(body, "Hai già dati in Web Launcher (diario, ricette, peso, farmaci, allenamenti)? In Impostazioni → «Importa da Web Launcher» li porti qui.")
             }

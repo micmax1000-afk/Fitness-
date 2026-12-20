@@ -103,6 +103,7 @@ object Selftest {
                 "moves" -> a.openMoves()
                 "coach" -> { CoachStore.plan(a) ?: CoachStore.save(a, CoachPlan()); a.openCoach() }
                 "coachchat" -> a.openCoachChat()
+                "kitchenchat" -> a.openKitchenChat()
                 "challenges" -> a.openChallenges()
                 "challenge" -> a.runChallenge(Challenges.ALL[0])
                 "fittest" -> a.openFitTest()
