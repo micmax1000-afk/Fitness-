@@ -123,7 +123,7 @@ object CoachAi {
         lines += "Allenamenti negli ultimi 14 giorni: ${acts.size}" + if (acts.isNotEmpty()) " (" + acts.take(6).joinToString("; ") { "${it.title.replace(Regex("^\\S+ "), "")}, ${it.durationMin} min" } + ")" else ""
         val snap = Hc.cached(c)
         Hc.today(snap)?.steps?.takeIf { it > 0 }?.let { lines += "Passi oggi: $it" }
-        Hc.lastNight(snap)?.let { lines += "Sonno ultima notte: ${Hc.duration(it.sleepMin)}" }
+        SleepCalc.lastNightHours(snap?.days.orEmpty(), Health.load(c))?.let { lines += "Sonno ultima notte: ${Hc.duration((it * 60).toLong())}" }
         CoachStore.plan(c)?.let { p ->
             lines += "Attrezzi: " + (p.equip.orEmpty().takeIf { it.isNotEmpty() }?.joinToString(", ") { MoveInfos.EQUIPMENT[it] ?: it } ?: "nessuno, solo corpo libero")
             lines += "Spazio in casa: " + MoveInfos.SPACES[p.space.coerceIn(0, 2)].lowercase() + if (p.quiet) "; deve essere silenzioso (niente salti)" else ""
@@ -222,7 +222,7 @@ fun MainActivity.coachToday(): CoachToday {
     val restDay = if (prog != null) progPlan == null else day.goal == null
     val ch = if (prog != null) null else day.challenge
     val kind = StartChoice.decide(true, restDay && coachTweaks.isEmpty(), ch != null && coachTweaks.isEmpty())
-    val sleepH = Hc.lastNight(Hc.cached(this))?.sleepMin?.div(60.0)
+    val sleepH = SleepCalc.lastNightHours(Hc.cached(this)?.days.orEmpty(), Health.load(this))
     val plan = if (progPlan != null && coachTweaks.isEmpty()) progPlan
         else Coach.todayPlan(p, day, coachTweaks, sleepH, coachSeed, Coach.personal(CoachStore.body(this)))
     val label = when (kind) {
@@ -274,7 +274,7 @@ fun MainActivity.openCoach() {
             val today = LocalDate.now()
             val week = Coach.weekPlan(p, today)
             val day = week.first { it.date == today }
-            val sleepH = Hc.lastNight(Hc.cached(this))?.sleepMin?.div(60.0)
+            val sleepH = SleepCalc.lastNightHours(Hc.cached(this)?.days.orEmpty(), Health.load(this))
             val bodyInfo = CoachStore.body(this); val pers = Coach.personal(bodyInfo)
             val prog = CoachStore.program(this); val progPlan = prog?.let { Coach.fromProgram(it, today) }
             val restDay = if (prog != null) progPlan == null else day.goal == null
@@ -295,7 +295,8 @@ fun MainActivity.openCoach() {
             card.addView(TextView(this).apply { text = title; textSize = Design.TEXT_TITLE; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(col(R.color.text)) })
             val notes = buildList {
                 if (CoachStore.trainedOn(this@openCoach, today)) add("✓ Oggi ti sei già allenato: bravo!")
-                if (sleepH != null && sleepH < 6) add("Hai dormito ${Hc.duration((sleepH * 60).toLong())}: oggi scheda più leggera.")
+                if (SleepCalc.isTired(sleepH)) add("Hai dormito ${Hc.duration((sleepH!! * 60).toLong())}: oggi scheda più leggera.")
+                else if (sleepH == null) add("Sonno di stanotte non registrato: la scheda non tiene conto della stanchezza. Puoi scriverlo in Sonno o collegare l'orologio.")
                 if (day.note.isNotBlank()) add(day.note)
                 if (ch != null && coachTweaks.isEmpty()) add("${ch.rounds} giri da finire il prima possibile, circa ${ch.estMinutes()} min. " + (CoachStore.best(this@openCoach, ch.id).takeIf { it > 0 }?.let { "Il tuo record: ${Challenges.clock(it)}." } ?: "Sarà il tuo primo record."))
                 else if (!restDay || coachTweaks.isNotEmpty()) add("${todayPlan.exercises.size} esercizi · circa ${Fitness.planMinutes(todayPlan)} min")

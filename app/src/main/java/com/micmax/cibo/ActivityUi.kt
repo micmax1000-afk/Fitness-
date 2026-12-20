@@ -149,9 +149,18 @@ fun MainActivity.openSleep() {
     openScreen("Sonno", "Aggiungi", {
         val et = field("Ore dormite (es. 7,5)", null, number = true)
         MaterialAlertDialogBuilder(this).setTitle("Com'è andata stanotte?").setView(form(et)).setPositiveButton("Salva") { _, _ ->
-            val h = Calc.num(et.text.toString())
-            if (h == null || h !in 0.5..16.0) toast("Scrivi le ore, per esempio 7,5")
-            else { Health.save(this, Health.load(this) + Measure(UUID.randomUUID().toString(), "sonno", h, null, System.currentTimeMillis())); toast("Sonno registrato: ${Hc.duration((h * 60).toLong())}"); refreshTop() }
+            val h = SleepCalc.parseHours(et.text.toString())
+            if (h == null) toast("Scrivi le ore, per esempio 7,5")
+            else {
+                // Un solo valore manuale per giorno: riscriverlo lo aggiorna, non lo duplica.
+                val today = SleepCalc.dateOf(System.currentTimeMillis())
+                val rest = Health.load(this).filterNot { it.type == "sonno" && SleepCalc.dateOf(it.time) == today }
+                val updated = rest.size != Health.load(this).size
+                Health.save(this, rest + Measure(UUID.randomUUID().toString(), "sonno", h, null, System.currentTimeMillis()))
+                toast(if (updated) "Sonno aggiornato: ${Hc.duration((h * 60).toLong())}. Home, Progressi e coach sono aggiornati."
+                      else "Sonno registrato: ${Hc.duration((h * 60).toLong())}. Home, Progressi e coach sono aggiornati.")
+                refreshTop()
+            }
         }.setNegativeButton("Annulla", null).show()
     }) { body, scr ->
         fun render() {
@@ -159,7 +168,8 @@ fun MainActivity.openSleep() {
             val snap = Hc.cached(this)
             val nights = snap?.days?.filter { it.sleepMin > 0 }.orEmpty().takeLast(14)
             val manual = Health.load(this).filter { it.type == "sonno" }.sortedBy { it.time }
-            val hours = if (nights.isNotEmpty()) nights.map { it.sleepMin / 60.0 } else manual.takeLast(14).map { it.v1 }
+            // Statistiche unite per data: il manuale conta anche se l'orologio ha notti vecchie.
+            val hours = SleepCalc.recentHours(snap?.days.orEmpty(), Health.load(this))
             if (hours.isEmpty()) emptyState(body, "😴", "Ancora nessuna notte", "Collega l'orologio e il sonno arriva da solo, con le fasi. Oppure scrivi le ore con «Aggiungi» in alto.", "Collega l'orologio") { openHcConnect() }
             else {
                 val avg = hours.average()
@@ -171,7 +181,7 @@ fun MainActivity.openSleep() {
                     series1 = hours; color1 = col(R.color.ai); gridColor = col(R.color.stroke); textColor = col(R.color.muted)
                     layoutParams = LinearLayout.LayoutParams(-1, dp(160)).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
                 })
-                hintLabel(body, "Per gli adulti si consigliano 7–9 ore a notte.")
+                hintLabel(body, "Per gli adulti si consigliano 7–9 ore a notte. Se scrivi le ore a mano, per quel giorno valgono quelle, anche se l'orologio dice altro.")
             }
             if (nights.isNotEmpty()) {
                 sectionLabel(body, "DALL'OROLOGIO")
@@ -198,9 +208,21 @@ fun MainActivity.openSleep() {
             }
             if (manual.isNotEmpty()) {
                 sectionLabel(body, "INSERITO A MANO")
-                manual.reversed().take(7).forEach { m -> listRow(body, "😴", Health.fmt(m), SimpleDateFormat("EEE d MMM", Locale.ITALIAN).format(Date(m.time)),
+                manual.reversed().take(7).forEach { m -> listRow(body, "😴", Health.fmt(m),
+                    SimpleDateFormat("EEE d MMM", Locale.ITALIAN).format(Date(m.time)) + " · tocca per modificare",
                     onRemove = { Health.save(this, Health.load(this).filter { it.id != m.id }); render()
-                        undoBar("Sonno tolto: ${Health.fmt(m)}") { Health.save(this, Health.load(this) + m); render() } }) {} }
+                        undoBar("Sonno tolto: ${Health.fmt(m)}") { Health.save(this, Health.load(this) + m); render() } }) {
+                    val et = field("Ore dormite (es. 7,5)", m.v1.toString().replace('.', ','), number = true)
+                    MaterialAlertDialogBuilder(this).setTitle("Modifica il sonno").setView(form(et)).setPositiveButton("Salva") { _, _ ->
+                        val h = SleepCalc.parseHours(et.text.toString())
+                        if (h == null) toast("Scrivi le ore, per esempio 7,5")
+                        else {
+                            Health.save(this, Health.load(this).map { if (it.id == m.id) it.copy(v1 = h) else it })
+                            toast("Sonno aggiornato: ${Hc.duration((h * 60).toLong())}. Home, Progressi e coach sono aggiornati.")
+                            render()
+                        }
+                    }.setNegativeButton("Annulla", null).show()
+                } }
             }
         }
         scr.refresh = { render() }

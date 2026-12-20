@@ -68,16 +68,11 @@ object ProgressCalc {
     }
 
     /**
-     * Ore di sonno per notte, dal più vecchio: prima l'orologio (ultime [n] notti con dati),
-     * altrimenti le ore inserite a mano. Vuoto se non c'è niente.
+     * Ore di sonno per notte, dal più vecchio: orologio e ore a mano uniti per data
+     * (stessa data vince il manuale, niente doppi conteggi). Vuoto se non c'è niente.
      */
-    fun sleepHours(days: List<Hc.Day>, manual: List<Measure>, n: Int = 14, now: Long = System.currentTimeMillis()): List<Double> {
-        val keys = lastDayKeys(now, n).toSet()
-        val watch = days.filter { it.date in keys && it.sleepMin in 30..960 }.sortedBy { it.date }.map { it.sleepMin / 60.0 }
-        if (watch.isNotEmpty()) return watch
-        val from = now - n * 86_400_000L
-        return manual.filter { it.type == "sonno" && it.v1 in 0.5..16.0 && it.time in from..now }.sortedBy { it.time }.map { it.v1 }
-    }
+    fun sleepHours(days: List<Hc.Day>, manual: List<Measure>, n: Int = 14, now: Long = System.currentTimeMillis()): List<Double> =
+        SleepCalc.recentHours(days, manual, n, now)
 
     /** Allenamenti negli ultimi [days] giorni (app + orologio, già uniti in [times]). */
     fun workoutsIn(times: List<Long>, now: Long, days: Int = 30): Int =

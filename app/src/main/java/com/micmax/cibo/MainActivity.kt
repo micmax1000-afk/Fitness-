@@ -492,10 +492,10 @@ class MainActivity : AppCompatActivity() {
             val stepGoal = Food.stepsGoal(this)
             val n = Fitness.weekCount(Fitness.allTimes(this))
             val wgoal = Fitness.weeklyGoal(this).coerceAtLeast(1)
-            val night = Hc.lastNight(snap)
-            val manualSleep = Health.load(this).filter { it.type == "sonno" }.maxByOrNull { it.time }
-            val sleepMin: Long? = night?.sleepMin?.toLong()
-                ?: manualSleep?.takeIf { System.currentTimeMillis() - it.time < 36 * 3_600_000L }?.let { (it.v1 * 60).toLong() }
+            // Notte scorsa vera: orologio o manuale, solo oggi/ieri (SleepCalc).
+            // Una notte vecchia non resta in home per sempre e il manuale conta subito.
+            val sleepMin: Long? = SleepCalc.lastNightHours(snap?.days.orEmpty(), Health.load(this))
+                ?.let { (it * 60).toLong() }
 
             val summary = summaryCard()
             summary.addView(ringsRow(listOf(
