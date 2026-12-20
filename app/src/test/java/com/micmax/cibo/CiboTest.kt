@@ -478,15 +478,45 @@ class TrainingTest {
         val w = ProgressCalc.weightSummary(measures)!!
         assertEquals(67.5, w.first, 0.01); assertEquals(-0.5, w.second, 0.01); assertEquals(3, w.third)
         assertNull(ProgressCalc.weightSummary(emptyList()))
-        // sonno: l'orologio vince, altrimenti le ore a mano
+        // sonno: uniti per data, nella stessa data vince il manuale (fix 1.12.1)
         val hcNow = java.util.Calendar.getInstance().apply { set(2026, 11, 19, 12, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
         val hc = listOf(Hc.Day("2026-12-18", sleepMin = 420), Hc.Day("2026-12-19", sleepMin = 480), Hc.Day("2026-11-01", sleepMin = 600))
-        assertEquals(listOf(7.0, 8.0), ProgressCalc.sleepHours(hc, listOf(Measure("s", "sonno", 6.0, null, hcNow)), now = hcNow))
+        assertEquals(listOf(7.0, 6.0), ProgressCalc.sleepHours(hc, listOf(Measure("s", "sonno", 6.0, null, hcNow)), now = hcNow))
         assertEquals(listOf(6.0), ProgressCalc.sleepHours(emptyList(), listOf(Measure("s", "sonno", 6.0, null, hcNow)), now = hcNow))
         assertTrue(ProgressCalc.sleepHours(emptyList(), listOf(Measure("s", "sonno", -3.0, null, hcNow)), now = hcNow).isEmpty())
         assertTrue(ProgressCalc.sleepHours(emptyList(), emptyList()).isEmpty())
         assertEquals(8000.0, ProgressCalc.stepsAverage(listOf(Hc.Day("2026-12-19", steps = 8000), Hc.Day("2026-11-01", steps = 20000)), now = hcNow)!!, 0.01)
         assertNull(ProgressCalc.stepsAverage(emptyList()))
+    }
+
+    @Test fun sleepManualCountsAndStaleWatchIgnored() {
+        val now = java.util.Calendar.getInstance().apply { set(2026, 11, 20, 9, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+        val day = 86_400_000L
+        // notte orologio vecchia e corta: non è «stanotte», niente stanchezza per sempre
+        val stale = listOf(Hc.Day("2026-12-10", sleepMin = 300))
+        assertNull(SleepCalc.lastNightHours(stale, emptyList(), now))
+        assertFalse(SleepCalc.isTired(SleepCalc.lastNightHours(stale, emptyList(), now)))
+        // manuale di oggi conta subito, anche con notte orologio vecchia presente
+        val manual = listOf(Measure("s", "sonno", 7.5, null, now))
+        assertEquals(7.5, SleepCalc.lastNightHours(stale, manual, now)!!, 0.01)
+        assertFalse(SleepCalc.isTired(7.5))
+        // stessa data: vince il manuale; ieri orologio vale ancora come notte scorsa
+        val watchToday = listOf(Hc.Day("2026-12-20", sleepMin = 300), Hc.Day("2026-12-19", sleepMin = 480))
+        assertEquals(7.5, SleepCalc.lastNightHours(watchToday, manual, now)!!, 0.01)
+        assertEquals(8.0, SleepCalc.lastNightHours(listOf(Hc.Day("2026-12-19", sleepMin = 480)), emptyList(), now)!!, 0.01)
+        // dato vero e recente sotto 6 ore: stanco; senza dato: mai
+        assertTrue(SleepCalc.isTired(SleepCalc.lastNightHours(emptyList(), listOf(Measure("s", "sonno", 5.0, null, now)), now)))
+        assertFalse(SleepCalc.isTired(null))
+        // due manuali stesso giorno: vince l'ultimo, niente doppi conteggi
+        val two = listOf(Measure("a", "sonno", 5.0, null, now - 3_600_000), Measure("b", "sonno", 8.0, null, now))
+        assertEquals(listOf(8.0), SleepCalc.recentHours(emptyList(), two, now = now))
+        // parse ore
+        assertEquals(7.5, SleepCalc.parseHours("7,5")!!, 0.01)
+        assertEquals(7.0, SleepCalc.parseHours("7")!!, 0.01)
+        assertNull(SleepCalc.parseHours("sette")); assertNull(SleepCalc.parseHours("20")); assertNull(SleepCalc.parseHours(""))
+        // manuale di ieri sera conta, di tre giorni fa no
+        assertEquals(7.0, SleepCalc.lastNightHours(emptyList(), listOf(Measure("s", "sonno", 7.0, null, now - day)), now)!!, 0.01)
+        assertNull(SleepCalc.lastNightHours(emptyList(), listOf(Measure("s", "sonno", 7.0, null, now - 3 * day)), now))
     }
 
     @Test fun progressWorkoutsAndEmpty() {
