@@ -496,6 +496,7 @@ class MainActivity : AppCompatActivity() {
                 HomeAction("🍳", "Ricette", "Le tue ricette", col(R.color.warning)) { openRecipes() },
                 HomeAction("📅", "Menu", "Pranzo e cena della settimana", col(R.color.primary)) { openMenu() },
                 HomeAction("🛒", "Spesa", "Lista da spuntare", col(R.color.info)) { openShopping() },
+                HomeAction("🥗", "Prodotti sani", "Cerca · punteggio 0-100", col(R.color.success)) { openHealthy() },
                 HomeAction("🧮", "Fabbisogno", "Calorie per il tuo obiettivo", col(R.color.ai)) { openCalculator() }
             ))
             sectionLabel(body, "AI PER LA CUCINA")

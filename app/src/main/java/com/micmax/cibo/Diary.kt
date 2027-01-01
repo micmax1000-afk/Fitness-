@@ -59,6 +59,7 @@ fun MainActivity.showProductPage(p: OpenFoodFacts.Product) {
             Triple("Nutri-Score", if (p.nutriScore.isEmpty()) "n.d." else p.nutriScore.uppercase(), if (p.nutriScore.isEmpty()) null else "da A (meglio) a E"),
             Triple("Lavorazione", if (p.nova in 1..4) "${p.nova} / 4" else "n.d.", when (p.nova) { 1 -> "poco lavorato"; 2 -> "ingrediente"; 3 -> "lavorato"; 4 -> "ultra-lavorato"; else -> null }),
             Triple("Energia", "${p.kcal100.toInt()} kcal", "per 100 g")))
+        healthScoreCard(body, p)
         val warnings = OpenFoodFacts.warnings(p, Food.avoid(this))
         if (warnings.isNotEmpty()) {
             sectionLabel(body, "ATTENZIONE")

@@ -3,6 +3,7 @@
 App Android per il cibo, la cucina e la salute: i dati restano sul telefono. Le parti con l'AI (chat del coach e chat di cucina) sono facoltative e usano la tua chiave.
 
 - **Diario** del cibo (a mano, con codice a barre da Open Food Facts, con foto del pasto stimata dall'AI — Gemini, Groq, NVIDIA o OpenRouter, con porzione ½ / 1× / 1½ / 2× prima di salvare — o rimettendo un cibo mangiato di recente), calorie e macro del giorno
+- **Prodotti sani**: cerca un prodotto per nome o codice a barre e guarda il punteggio salute 0-100 (formula trasparente: Nutri-Score 60, lavorazione NOVA 20, additivi 20; dati Open Food Facts, «dati insufficienti» se manca qualcosa), con positivi, negativi, alternative più sane e filtro «solo sani»
 - **Acqua** con obiettivo, bicchiere a scelta e promemoria per bere (5 al giorno)
 - **Fabbisogno** di calorie (Mifflin-St Jeor), BMI, obiettivo dell'acqua
 - **Ricette**: scritte a mano, create con l'AI (più opzioni, preferenze, allergeni, anteprima e aggiunta al menu o alla spesa), adattate con l'AI, o salvate da Giallo Zafferano e da altri siti; **menu della settimana generato con l'AI** (la ricetta si legge dalla pagina, formato schema.org), con **modalità cucina** (passo per passo, schermo acceso, lettura a voce)
