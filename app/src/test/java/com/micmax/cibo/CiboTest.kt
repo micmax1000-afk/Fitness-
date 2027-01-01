@@ -40,6 +40,33 @@ class CiboTest {
         assertEquals(225.0, e.kcal, 0.1)
     }
 
+    @Test fun healthScore() {
+        fun prod(nutri: String, nova: Int, addN: Int) = OpenFoodFacts.Product(
+            "1", "X", "", "", nutri, nova, 100.0, 9.0, 5.0, 3.0, 2.0, 1.0, 4.0, 0.1,
+            emptyList(), emptyList(), "", 100.0, additivesN = addN)
+        assertEquals(100, HealthScore.score(prod("a", 1, 0)))
+        assertEquals(36, HealthScore.score(prod("c", 4, 0))) // 36 + 0 + 20
+        assertEquals(12, HealthScore.score(prod("e", 4, 6)))
+        assertNull(HealthScore.score(prod("", 1, 0)))
+        assertNull(HealthScore.score(prod("a", 0, 0)))
+        assertNull(HealthScore.score(prod("a", 1, -1)))
+        assertEquals("Ottimo", HealthScore.band(92)); assertEquals("Buono", HealthScore.band(78))
+        assertEquals("Mediocre", HealthScore.band(57)); assertEquals("Scarso", HealthScore.band(38))
+        assertTrue(HealthScore.positives(prod("a", 1, 0)).any { it.contains("additivo") })
+    }
+
+    @Test fun openFoodFactsSearchParse() {
+        val legacy = """{"count":2,"products":[
+            {"code":"111","product_name":"Yogurt greco 0%","brands":"Marca A","nutriscore_grade":"a","nova_group":1,"additives_n":0,"additives_tags":[]},
+            {"code":"222","product_name":"Yogurt alla fragola","brands":"Marca D","nutriscore_grade":"c","nova_group":4,"additives_n":3,"additives_tags":["en:e330"]}]}"""
+        val found = OpenFoodFacts.parseSearch(legacy)
+        assertEquals(2, found.size); assertEquals(100, HealthScore.score(found[0])); assertEquals(44, HealthScore.score(found[1]))
+        val hits = """{"hits":[{"code":"333","product_name":"Yogurt greco","brands":["xx:milbona"],"nutriscore_grade":"unknown"}]}"""
+        val h = OpenFoodFacts.parseSearch(hits)
+        assertEquals("Milbona", h[0].brand); assertNull(HealthScore.score(h[0]))
+        assertTrue(OpenFoodFacts.parseSearch("<html>pagina di accesso</html>").isEmpty())
+    }
+
     private val ld = """{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Sito"},
         {"@type":["Recipe","Thing"],"name":"Carbonara &amp; co","image":["https://x.it/a.jpg"],"recipeYield":["4","4 porzioni"],"totalTime":"PT1H30M",
          "recipeIngredient":["320 g di spaghetti","<b>4</b> tuorli","100&nbsp;g di guanciale"],

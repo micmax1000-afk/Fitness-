@@ -52,7 +52,8 @@ object OpenFoodFacts {
         val barcode: String, val name: String, val brand: String, val quantity: String, val nutriScore: String, val nova: Int,
         val kcal100: Double, val protein100: Double, val carbs100: Double, val sugars100: Double, val fat100: Double,
         val satFat100: Double, val fiber100: Double, val salt100: Double,
-        val allergens: List<String>, val additives: List<String>, val ingredients: String, val servingG: Double
+        val allergens: List<String>, val additives: List<String>, val ingredients: String, val servingG: Double,
+        val imageUrl: String = "", val categories: List<String> = emptyList(), val additivesN: Int = -1
     )
 
     val ALLERGENS = linkedMapOf(
@@ -90,7 +91,10 @@ object OpenFoodFacts {
             allergens = p.get("allergens_tags").tags().map { allergenLabel(it) }.distinct(),
             additives = p.get("additives_tags").tags().map { it.substringAfter(':').uppercase(Locale.ROOT) }.distinct(),
             ingredients = p.str("ingredients_text_it").ifBlank { p.str("ingredients_text") },
-            servingG = p.num("serving_quantity")
+            servingG = p.num("serving_quantity"),
+            imageUrl = p.str("image_front_small_url").ifBlank { p.str("image_front_url") },
+            categories = p.get("categories_tags").tags(),
+            additivesN = if (p.has("additives_n")) p.num("additives_n").toInt() else -1
         )
     }.getOrNull()
 
@@ -114,7 +118,7 @@ object OpenFoodFacts {
 
     // network (call off the main thread). Throws on a network error; returns null for an unknown product.
     fun fetch(barcode: String): Product? {
-        val fields = "code,product_name,product_name_it,brands,quantity,nutriscore_grade,nova_group,nutriments,allergens_tags,additives_tags,ingredients_text_it,ingredients_text,serving_quantity"
+        val fields = "code,product_name,product_name_it,brands,quantity,nutriscore_grade,nova_group,nutriments,allergens_tags,additives_tags,additives_n,ingredients_text_it,ingredients_text,serving_quantity,image_front_small_url,image_front_url,categories_tags"
         val c = java.net.URL("https://world.openfoodfacts.org/api/v2/product/${java.net.URLEncoder.encode(barcode, "UTF-8")}.json?fields=$fields")
             .openConnection() as java.net.HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 15000
@@ -125,6 +129,109 @@ object OpenFoodFacts {
             return parse(c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }, barcode)
         } finally { c.disconnect() }
     }
+    /** Risultati di ricerca: accetta sia la ricerca italiana classica (products) sia Search-a-licious (hits). */
+    fun parseSearch(json: String): List<Product> = runCatching {
+        val root = JsonParser.parseString(json).asJsonObject
+        val arr = root.getAsJsonArray("products") ?: root.getAsJsonArray("hits") ?: return emptyList()
+        arr.mapNotNull { el ->
+            val p = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val code = p.str("code").ifBlank { return@mapNotNull null }
+            val name = p.str("product_name_it").ifBlank { p.str("product_name") }.ifBlank { return@mapNotNull null }
+            val brandEl = p.get("brands")
+            val brand = when {
+                brandEl == null || brandEl.isJsonNull -> ""
+                brandEl.isJsonArray -> brandEl.asJsonArray.firstOrNull()?.let { runCatching { it.asString }.getOrNull() }.orEmpty()
+                    .substringAfter(':').replaceFirstChar { it.uppercase() }
+                else -> p.str("brands").substringBefore(',').trim()
+            }
+            val n = p.getAsJsonObject("nutriments") ?: JsonObject()
+            val kcal = n.num("energy-kcal_100g").takeIf { it > 0 } ?: (n.num("energy_100g") / 4.184)
+            Product(
+                barcode = code, name = name, brand = brand, quantity = p.str("quantity"),
+                nutriScore = p.str("nutriscore_grade").lowercase(Locale.ROOT).takeIf { it.length == 1 && it[0] in 'a'..'e' }.orEmpty(),
+                nova = p.num("nova_group").toInt(),
+                kcal100 = kcal, protein100 = n.num("proteins_100g"), carbs100 = n.num("carbohydrates_100g"),
+                sugars100 = n.num("sugars_100g"), fat100 = n.num("fat_100g"), satFat100 = n.num("saturated-fat_100g"),
+                fiber100 = n.num("fiber_100g"), salt100 = n.num("salt_100g"),
+                allergens = p.get("allergens_tags").tags().map { allergenLabel(it) }.distinct(),
+                additives = p.get("additives_tags").tags().map { it.substringAfter(':').uppercase(Locale.ROOT) }.distinct(),
+                ingredients = p.str("ingredients_text_it").ifBlank { p.str("ingredients_text") },
+                servingG = p.num("serving_quantity"),
+                imageUrl = p.str("image_front_small_url").ifBlank { p.str("image_front_url") },
+                categories = p.get("categories_tags").tags(),
+                additivesN = if (p.has("additives_n")) p.num("additives_n").toInt() else -1
+            )
+        }.distinctBy { it.barcode }
+    }.getOrDefault(emptyList())
+
+    private fun httpGet(url: String): String {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 10000; c.readTimeout = 15000
+        c.setRequestProperty("User-Agent", "CiboERicette/1.15 (Android; app personale)")
+        try {
+            if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
+            return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        } finally { c.disconnect() }
+    }
+
+    /**
+     * Cerca prodotti per nome (rete, fuori dal thread principale).
+     * Prima la ricerca italiana classica; se risponde con una pagina non JSON o errore,
+     * ripiega sul servizio di ricerca nuovo. Ordinati dal più sano, dati insufficienti in fondo.
+     */
+    fun search(query: String): List<Product> {
+        val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+        val fields = "code,product_name,product_name_it,brands,quantity,nutriscore_grade,nova_group,nutriments,allergens_tags,additives_tags,additives_n,image_front_small_url,categories_tags,serving_quantity"
+        val legacy = runCatching {
+            parseSearch(httpGet("https://it.openfoodfacts.org/cgi/search.pl?search_terms=$q&search_simple=1&action=process&json=1&page_size=30&fields=$fields"))
+        }.getOrDefault(emptyList())
+        val found = legacy.ifEmpty {
+            parseSearch(httpGet("https://search.openfoodfacts.org/search?q=$q&page_size=30&fields=$fields"))
+        }
+        return found.sortedWith(compareByDescending<Product> { HealthScore.score(it) ?: -1 }.thenBy { it.name.lowercase(Locale.ROOT) })
+    }
+}
+
+/**
+ * Punteggio salute 0-100, formula nostra e trasparente:
+ * qualità nutrizionale (Nutri-Score) 60 punti, grado di lavorazione (NOVA) 20, additivi 20.
+ * Se manca uno dei tre dati il punteggio è null: meglio «dati insufficienti» che un numero inventato.
+ */
+object HealthScore {
+    fun score(p: OpenFoodFacts.Product): Int? {
+        val nutri = when (p.nutriScore) { "a" -> 60; "b" -> 48; "c" -> 36; "d" -> 24; "e" -> 12; else -> return null }
+        val nova = when (p.nova) { 1 -> 20; 2 -> 16; 3 -> 10; 4 -> 0; else -> return null }
+        val addN = maxOf(p.additives.size, p.additivesN)
+        if (addN < 0) return null
+        val additives = when { addN == 0 -> 20; addN == 1 -> 16; addN == 2 -> 12; addN == 3 -> 8; addN == 4 -> 4; else -> 0 }
+        return nutri + nova + additives
+    }
+
+    fun band(score: Int): String = when { score >= 80 -> "Ottimo"; score >= 60 -> "Buono"; score >= 40 -> "Mediocre"; else -> "Scarso" }
+
+    fun positives(p: OpenFoodFacts.Product): List<String> = buildList {
+        if (p.nutriScore == "a" || p.nutriScore == "b") add("Buona qualità nutrizionale (Nutri-Score ${p.nutriScore.uppercase()})")
+        if (p.nova == 1) add("Poco lavorato (NOVA 1)")
+        val addN = maxOf(p.additives.size, p.additivesN)
+        if (addN == 0) add("Nessun additivo")
+        if (p.protein100 >= 8) add("Molte proteine (${OpenFoodFacts.fmt(p.protein100)} g su 100 g)")
+        if (p.fiber100 >= 3) add("Buone fibre (${OpenFoodFacts.fmt(p.fiber100)} g su 100 g)")
+        if (p.kcal100 > 0 && OpenFoodFacts.sugarLevel(p.sugars100) == OpenFoodFacts.Level.LOW) add("Poco zucchero (${OpenFoodFacts.fmt(p.sugars100)} g su 100 g)")
+        if (p.kcal100 > 0 && OpenFoodFacts.saltLevel(p.salt100) == OpenFoodFacts.Level.LOW) add("Poco sale (${OpenFoodFacts.fmt(p.salt100)} g su 100 g)")
+    }
+
+    fun negatives(p: OpenFoodFacts.Product): List<String> = buildList {
+        if (p.nutriScore == "d" || p.nutriScore == "e") add("Qualità nutrizionale scarsa (Nutri-Score ${p.nutriScore.uppercase()})")
+        if (p.nova == 4) add("Ultra-lavorato (NOVA 4)")
+        if (p.nova == 3) add("Lavorato (NOVA 3)")
+        val addN = maxOf(p.additives.size, p.additivesN)
+        if (addN >= 3) add("$addN additivi" + if (p.additives.isNotEmpty()) ": ${p.additives.joinToString(", ")}" else "")
+        if (OpenFoodFacts.sugarLevel(p.sugars100) == OpenFoodFacts.Level.HIGH) add("Molto zucchero (${OpenFoodFacts.fmt(p.sugars100)} g su 100 g)")
+        if (OpenFoodFacts.satFatLevel(p.satFat100) == OpenFoodFacts.Level.HIGH) add("Molti grassi saturi (${OpenFoodFacts.fmt(p.satFat100)} g su 100 g)")
+        if (OpenFoodFacts.saltLevel(p.salt100) == OpenFoodFacts.Level.HIGH) add("Molto sale (${OpenFoodFacts.fmt(p.salt100)} g su 100 g)")
+        if (OpenFoodFacts.fatLevel(p.fat100) == OpenFoodFacts.Level.HIGH) add("Molti grassi (${OpenFoodFacts.fmt(p.fat100)} g su 100 g)")
+    }
+
 }
 
 data class FoodEntry(val id: String, val time: Long, val meal: String, val name: String, val kcal: Double, val protein: Double, val carbs: Double, val fat: Double, val grams: Double = 0.0)
