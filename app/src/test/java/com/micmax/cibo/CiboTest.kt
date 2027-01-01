@@ -45,7 +45,7 @@ class CiboTest {
             "1", "X", "", "", nutri, nova, 100.0, 9.0, 5.0, 3.0, 2.0, 1.0, 4.0, 0.1,
             emptyList(), emptyList(), "", 100.0, additivesN = addN)
         assertEquals(100, HealthScore.score(prod("a", 1, 0)))
-        assertEquals(36, HealthScore.score(prod("c", 4, 0))) // 36 + 0 + 20
+        assertEquals(56, HealthScore.score(prod("c", 4, 0))) // 36 + 0 + 20
         assertEquals(12, HealthScore.score(prod("e", 4, 6)))
         assertNull(HealthScore.score(prod("", 1, 0)))
         assertNull(HealthScore.score(prod("a", 0, 0)))
