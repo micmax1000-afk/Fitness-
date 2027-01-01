@@ -198,10 +198,15 @@ object OpenFoodFacts {
  * Se manca uno dei tre dati il punteggio è null: meglio «dati insufficienti» che un numero inventato.
  */
 object HealthScore {
+    /** Numero di additivi noto: -1 se sconosciuto (lista vuota senza conteggio non basta a dire zero). */
+    private fun additivesCount(p: OpenFoodFacts.Product): Int =
+        if (p.additivesN >= 0) maxOf(p.additives.size, p.additivesN)
+        else if (p.additives.isNotEmpty()) p.additives.size else -1
+
     fun score(p: OpenFoodFacts.Product): Int? {
         val nutri = when (p.nutriScore) { "a" -> 60; "b" -> 48; "c" -> 36; "d" -> 24; "e" -> 12; else -> return null }
         val nova = when (p.nova) { 1 -> 20; 2 -> 16; 3 -> 10; 4 -> 0; else -> return null }
-        val addN = maxOf(p.additives.size, p.additivesN)
+        val addN = additivesCount(p)
         if (addN < 0) return null
         val additives = when { addN == 0 -> 20; addN == 1 -> 16; addN == 2 -> 12; addN == 3 -> 8; addN == 4 -> 4; else -> 0 }
         return nutri + nova + additives
@@ -212,7 +217,7 @@ object HealthScore {
     fun positives(p: OpenFoodFacts.Product): List<String> = buildList {
         if (p.nutriScore == "a" || p.nutriScore == "b") add("Buona qualità nutrizionale (Nutri-Score ${p.nutriScore.uppercase()})")
         if (p.nova == 1) add("Poco lavorato (NOVA 1)")
-        val addN = maxOf(p.additives.size, p.additivesN)
+        val addN = additivesCount(p)
         if (addN == 0) add("Nessun additivo")
         if (p.protein100 >= 8) add("Molte proteine (${OpenFoodFacts.fmt(p.protein100)} g su 100 g)")
         if (p.fiber100 >= 3) add("Buone fibre (${OpenFoodFacts.fmt(p.fiber100)} g su 100 g)")
@@ -224,7 +229,7 @@ object HealthScore {
         if (p.nutriScore == "d" || p.nutriScore == "e") add("Qualità nutrizionale scarsa (Nutri-Score ${p.nutriScore.uppercase()})")
         if (p.nova == 4) add("Ultra-lavorato (NOVA 4)")
         if (p.nova == 3) add("Lavorato (NOVA 3)")
-        val addN = maxOf(p.additives.size, p.additivesN)
+        val addN = additivesCount(p)
         if (addN >= 3) add("$addN additivi" + if (p.additives.isNotEmpty()) ": ${p.additives.joinToString(", ")}" else "")
         if (OpenFoodFacts.sugarLevel(p.sugars100) == OpenFoodFacts.Level.HIGH) add("Molto zucchero (${OpenFoodFacts.fmt(p.sugars100)} g su 100 g)")
         if (OpenFoodFacts.satFatLevel(p.satFat100) == OpenFoodFacts.Level.HIGH) add("Molti grassi saturi (${OpenFoodFacts.fmt(p.satFat100)} g su 100 g)")
