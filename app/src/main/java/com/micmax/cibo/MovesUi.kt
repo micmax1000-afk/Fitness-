@@ -1,9 +1,12 @@
 package com.micmax.cibo
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -59,8 +62,46 @@ class MoveView(c: Context, var move: Move?, private val animate: Boolean = true,
 
     private class Seg(val a: Int, val b: Int, val region: String, val farSide: Boolean)
 
+    private val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    /** Disegna i 3 fotogrammi 3D se ci sono: miniatura ferma sulla massima escursione,
+     *  altrimenti andata e ritorno con dissolvenza (ritmo normale del campione approvato:
+     *  estremi 650 ms, metà 450 ms, dissolvenza 280 ms; [frameMs] diverso scala il ritmo,
+     *  così il conteggio automatico delle ripetizioni resta a tempo). */
+    private fun draw3d(cv: Canvas, frames: List<Bitmap>): Boolean {
+        val size = minOf(width, height).toFloat(); if (size <= 0) return true
+        val left = (width - size) / 2; val top = (height - size) / 2
+        val dst = RectF(left, top, left + size, top + size)
+        val density = resources.displayMetrics.density
+        val radius = (if (width / density <= 70f) 12f else 18f) * density
+        val clip = Path().apply { addRoundRect(dst, radius, radius, Path.Direction.CW) }
+        fun drawFrame(bmp: Bitmap, alpha: Int) {
+            imgPaint.alpha = alpha
+            cv.drawBitmap(bmp, Rect(0, 0, bmp.width, bmp.height), dst, imgPaint)
+        }
+        cv.save(); cv.clipPath(clip)
+        if (!animate) {
+            drawFrame(frames[2], 255)
+        } else {
+            val seq = intArrayOf(0, 1, 2, 1)
+            val holds = floatArrayOf(650f, 450f, 650f, 450f)
+            val scale = frameMs / 1300f
+            val cycle = holds.sum() * scale
+            var t = (System.currentTimeMillis() - start) % cycle.toLong()
+            var i = 0
+            while (t >= holds[i] * scale) { t -= (holds[i] * scale).toLong(); i = (i + 1) % seq.size }
+            val fade = 280f * scale
+            drawFrame(frames[seq[(i + seq.size - 1) % seq.size]], 255)
+            drawFrame(frames[seq[i]], if (t >= fade) 255 else (255f * t / fade).toInt().coerceIn(0, 255))
+            if (isShown) postInvalidateOnAnimation()
+        }
+        cv.restore()
+        return true
+    }
+
     override fun onDraw(cv: Canvas) {
         val m = move ?: return
+        Exercise3d.frames(context, m.id)?.let { if (draw3d(cv, it)) return }
         val size = minOf(width, height).toFloat(); if (size <= 0) return
         val k = size / 100f
         cv.save(); cv.translate((width - size) / 2, (height - size) / 2); cv.scale(k, k)
